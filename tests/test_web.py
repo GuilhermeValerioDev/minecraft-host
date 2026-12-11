@@ -757,3 +757,321 @@ def test_backup_restore_restarts_running_server(tmp_path):
     # stop for backup quiesce is RCON only; restore must down then up
     assert lifecycle.count("up") >= 1 and lifecycle.count("down") >= 1
     assert fake.state("demo") == "running"
+
+
+# -- modpacks ------------------------------------------------------------------------------
+
+
+def modrinth_fixtures():
+    from mchost.modrinth import (
+        Artifact,
+        ModpackHit,
+        ModpackProject,
+        ModrinthFile,
+        ModrinthVersion,
+        UpdateCheck,
+    )
+
+    file = ModrinthFile(
+        filename="Pack-Server-1.2.3.mrpack",
+        url="https://cdn.example/pack.mrpack",
+        sha512="a" * 128,
+        size=1024 * 1024 * 42,
+        primary=True,
+    )
+    version = ModrinthVersion(
+        id="v123",
+        project_id="p1",
+        name="Pack 1.2.3",
+        version_number="1.2.3",
+        game_versions=("1.20.1",),
+        loaders=("fabric",),
+        environment="server_only",
+        version_type="release",
+        date_published="2026-01-02T00:00:00Z",
+        files=(file,),
+    )
+    artifact = Artifact(file=file, kind="mrpack", mode="server", reason="test")
+    project = ModpackProject(
+        id="p1",
+        slug="cobblemon-fabric",
+        title="Cobblemon Fabric",
+        description="Pokemon in Minecraft",
+        downloads=123456,
+        icon_url="",
+        versions=("1.2.3",),
+        game_versions=("1.20.1",),
+        loaders=("fabric",),
+    )
+    hit = ModpackHit(
+        slug=project.slug,
+        title=project.title,
+        description=project.description,
+        downloads=project.downloads,
+        icon_url="",
+        versions=project.versions,
+        game_versions=project.game_versions,
+        loaders=project.loaders,
+    )
+    check = UpdateCheck(
+        project=project,
+        current=version,
+        latest=version,
+        artifact=artifact,
+        available=True,
+        reason="1.2.3 is available",
+    )
+    return {
+        "file": file,
+        "version": version,
+        "artifact": artifact,
+        "project": project,
+        "hit": hit,
+        "check": check,
+    }
+
+
+def pack_instance(state):
+    from datetime import datetime
+
+    from mchost.config import ModpackConfig, save_instance
+
+    modpack = ModpackConfig(
+        source="modrinth",
+        project="cobblemon-fabric",
+        version_id="v1",
+        version_number="1.2.2",
+        mode="server",
+        file_name="Pack-Server-1.2.2.mrpack",
+        file_kind="mrpack",
+        sha512="b" * 128,
+        url="https://cdn.example/old.mrpack",
+        resolved={"minecraft": "1.20.1", "loader": "fabric", "loader_version": "0.15.0"},
+    )
+    instance = Instance(
+        name="Cobblemon Fabric",
+        slug="cobblemon-fabric",
+        kind="modpack",
+        loader="fabric",
+        mc_version="1.20.1",
+        loader_version="0.15.0",
+        memory="6G",
+        tz="UTC",
+        java_version=17,
+        rcon_password="secret",
+        created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+        modpack=modpack,
+    )
+    save_instance(state.layout, instance)
+    return instance
+
+
+def test_modpacks_pane_plain_server(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/i/demo/modpacks")
+    assert response.status_code == 200
+    assert "plain" in response.text
+    assert "/modpacks/search" in response.text
+    assert "/modpacks/local" in response.text
+
+
+def test_modpacks_pane_shows_installed_pack(tmp_path):
+    client, _fake, state = make_host(tmp_path, names=())
+    pack_instance(state)
+    response = client.get("/i/cobblemon-fabric/modpacks")
+    assert response.status_code == 200
+    assert "cobblemon-fabric" in response.text
+    assert "1.2.2" in response.text
+    assert "https://modrinth.com/project/cobblemon-fabric" in response.text
+    assert "Check for updates" in response.text
+    assert "local pack" not in response.text
+
+
+def test_modpack_check_shows_update(tmp_path, monkeypatch):
+    client, _fake, state = make_host(tmp_path, names=())
+    pack_instance(state)
+    import mchost.modrinth as modrinth
+
+    fx = modrinth_fixtures()
+    monkeypatch.setattr(modrinth, "check_modpack_update", lambda instance: fx["check"])
+    response = client.post("/i/cobblemon-fabric/modpacks/check")
+    assert response.status_code == 200
+    assert "1.2.3 is available" in response.text
+    assert "Update to 1.2.3" in response.text
+    assert "42.0 MB" in response.text
+
+
+def test_modpack_update_runs_as_job(tmp_path, monkeypatch):
+    client, _fake, state = make_host(tmp_path, names=())
+    pack_instance(state)
+    import mchost.modrinth as modrinth
+    from mchost.modrinth import UpdateResult
+
+    fx = modrinth_fixtures()
+
+    def fake_update(layout, instance, **kwargs):
+        return UpdateResult(
+            instance=instance,
+            project=fx["project"],
+            old_version="1.2.2",
+            new_version="1.2.3",
+            artifact=fx["artifact"],
+            updated=True,
+        )
+
+    monkeypatch.setattr(modrinth, "update_modpack", fake_update)
+    response = client.post(
+        "/i/cobblemon-fabric/modpacks/update", data={"version": "", "mode": ""}
+    )
+    assert response.status_code == 200
+    wait_for_jobs(state)
+    job = state.jobs.last_for("cobblemon-fabric")
+    assert job.status == "done"
+    assert "1.2.2 → 1.2.3" in job.detail
+
+
+def test_modpack_check_rejects_local_pack(tmp_path):
+    from mchost.config import ModpackConfig, save_instance
+
+    client, _fake, state = make_host(tmp_path, names=())
+    modpack = ModpackConfig(source="local", project="SomePack", version_number="1.0")
+    instance = Instance(
+        name="LocalPack", slug="local-pack", kind="modpack", loader="forge",
+        mc_version="1.20.1", memory="6G", tz="UTC", java_version=17,
+        rcon_password="secret", modpack=modpack,
+    )
+    save_instance(state.layout, instance)
+    response = client.post("/i/local-pack/modpacks/check")
+    assert response.status_code == 200
+    assert "local pack" in response.text
+
+
+def test_modpack_search_lists_results(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.modrinth as modrinth
+
+    fx = modrinth_fixtures()
+    monkeypatch.setattr(modrinth, "search_modpacks", lambda q, **kw: [fx["hit"]])
+    response = client.get("/modpacks/search", params={"q": "cobblemon"})
+    assert response.status_code == 200
+    assert "Cobblemon Fabric" in response.text
+    assert 'href="/modpacks/pack/cobblemon-fabric"' in response.text
+
+
+def test_modpack_pack_page_shows_install_form(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.modrinth as modrinth
+
+    fx = modrinth_fixtures()
+    monkeypatch.setattr(modrinth, "get_project", lambda reference: fx["project"])
+    monkeypatch.setattr(modrinth, "get_versions", lambda slug: [fx["version"]])
+    response = client.get("/modpacks/pack/cobblemon-fabric")
+    assert response.status_code == 200
+    assert 'name="project" value="cobblemon-fabric"' in response.text
+    assert 'value="1.2.3"' in response.text
+    assert 'action="/modpacks/install"' in response.text
+
+
+def test_modpack_install_submits_job_and_redirects(tmp_path, monkeypatch):
+    client, _fake, state = make_host(tmp_path, names=())
+    import mchost.modrinth as modrinth
+    from mchost.modrinth import InstallResult
+
+    fx = modrinth_fixtures()
+
+    def fake_install(layout, reference, **kwargs):
+        assert reference == "cobblemon-fabric"
+        return InstallResult(
+            instance=pack_instance(state),
+            project=fx["project"],
+            version=fx["version"],
+            artifact=fx["artifact"],
+            pack_path=layout.pack_dir("cobblemon-fabric") / "pack.mrpack",
+        )
+
+    monkeypatch.setattr(modrinth, "install_modpack", fake_install)
+    response = client.post(
+        "/modpacks/install",
+        data={"project": "cobblemon-fabric", "version": "1.2.3", "name": "Cobblemon Fabric",
+              "mode": "auto", "memory": "6G"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert location.startswith("/jobs/")
+    wait_for_jobs(state)
+    job_id = location.rsplit("/", 1)[-1]
+    status = client.get(f"/api/jobs/{job_id}").json()
+    assert status["status"] == "done"
+    assert status["slug"] == "cobblemon-fabric"
+
+
+def test_job_wait_page_unknown_job(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/jobs/nope")
+    assert response.status_code == 200
+    assert "no longer tracked" in response.text
+
+
+def test_local_pack_inspect_and_install(tmp_path, monkeypatch):
+    client, _fake, state = make_host(tmp_path, names=())
+    import mchost.localpack as localpack
+    from mchost.config import ModpackConfig
+    from mchost.localpack import LocalPackInfo
+
+    info = LocalPackInfo(
+        name="Craftoria",
+        pack_version="1.37.0",
+        mc_version="1.21.1",
+        loader="neoforge",
+        loader_version="21.1.57",
+        notes="manifest.json: neoforge 21.1.57 / MC 1.21.1",
+    )
+
+    def fake_inspect(path):
+        assert str(path).endswith("Craftoria-Server-1.37.0.zip")
+        return info
+
+    def fake_install(layout, archive, **kwargs):
+        assert kwargs["name"] == "Craftoria"
+        assert kwargs["loader"] == "neoforge"
+        return Instance(
+            name="Craftoria", slug="craftoria", kind="modpack", loader="neoforge",
+            mc_version="1.21.1", loader_version="21.1.57", memory="8G", tz="UTC",
+            java_version=21, rcon_password="secret",
+            modpack=ModpackConfig(source="local", project="Craftoria", version_number="1.37.0"),
+        )
+
+    monkeypatch.setattr(localpack, "inspect_local_pack", fake_inspect)
+    monkeypatch.setattr(localpack, "install_local_pack", fake_install)
+
+    response = client.post(
+        "/modpacks/local/inspect", data={"archive": "/tmp/Craftoria-Server-1.37.0.zip"}
+    )
+    assert response.status_code == 200
+    assert "Craftoria" in response.text
+    assert "neoforge" in response.text
+
+    response = client.post(
+        "/modpacks/local/install",
+        data={"archive": "/tmp/Craftoria-Server-1.37.0.zip", "name": "Craftoria",
+              "loader": "neoforge", "mc_version": "1.21.1", "loader_version": "21.1.57",
+              "memory": "8G"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    wait_for_jobs(state)
+
+
+def test_local_pack_inspect_reports_bad_archive(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.localpack as localpack
+    from mchost.errors import MchostError
+
+    def boom(path):
+        raise MchostError("could not read nope.zip: bad zip")
+
+    monkeypatch.setattr(localpack, "inspect_local_pack", boom)
+    response = client.post("/modpacks/local/inspect", data={"archive": "/tmp/nope.zip"})
+    assert response.status_code == 200
+    assert "could not read nope.zip" in response.text

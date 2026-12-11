@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
@@ -43,6 +44,7 @@ class WebState:
     hub: EventHub = field(default_factory=EventHub)
     jobs: JobManager | None = None
     tails: LogTailManager = field(default_factory=LogTailManager)
+    modpack_checks: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.jobs is None:
@@ -96,7 +98,7 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
             },
         )
 
-    from .routes import backups, dashboard, files, instance, logs, new
+    from .routes import backups, dashboard, files, instance, logs, modpacks, new
 
     app.include_router(dashboard.router)
     app.include_router(logs.router)
@@ -104,6 +106,7 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
     app.include_router(instance.router)
     app.include_router(files.router)
     app.include_router(backups.router)
+    app.include_router(modpacks.router)
 
     return app
 

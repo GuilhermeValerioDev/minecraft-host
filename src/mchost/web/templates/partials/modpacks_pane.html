@@ -1,0 +1,64 @@
+{% if t.error %}<div class="banner error">{{ t.error }}</div>{% endif %}
+{% if t.note %}<div class="banner note">{{ t.note }}</div>{% endif %}
+<div id="modpacks-pane"
+     hx-get="/i/{{ t.slug }}/fragments/modpacks"
+     hx-trigger="mchost-refresh from:body"
+     hx-target="this" hx-swap="outerHTML">
+  {% if t.pack %}
+  <div class="overview-card">
+    <div class="grid">
+      <div class="field"><span class="label">Source</span>
+        <span class="value">{{ t.pack.source }}</span></div>
+      <div class="field"><span class="label">Pack</span>
+        <span class="value">{% if t.url %}<a href="{{ t.url }}" target="_blank" rel="noopener">{{ t.pack.project }}</a>{% else %}{{ t.pack.project }}{% endif %}</span></div>
+      <div class="field"><span class="label">Version</span>
+        <span class="value">{{ t.pack.version_number or '—' }}</span></div>
+      <div class="field"><span class="label">Mode</span>
+        <span class="value">{{ t.pack.mode }}</span></div>
+      <div class="field"><span class="label">Artifact</span>
+        <span class="value">{{ t.pack.file_name or '—' }}{% if t.pack.sha512 %} · sha512 pinned{% endif %}</span></div>
+      {% if t.resolved.minecraft %}
+      <div class="field"><span class="label">Resolved</span>
+        <span class="value">{{ t.resolved.loader }} {{ t.resolved.loader_version or '(not pinned)' }} · MC {{ t.resolved.minecraft }}</span></div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if t.pack.source == 'modrinth' %}
+  <div class="action-buttons">
+    <button class="btn"
+            hx-post="/i/{{ t.slug }}/modpacks/check"
+            hx-target="#modpacks-pane" hx-swap="outerHTML" hx-disabled-elt="this">Check for updates</button>
+    {% if t.url %}<a class="btn" href="{{ t.url }}" target="_blank" rel="noopener">Open on Modrinth</a>{% endif %}
+  </div>
+  {% if t.check %}
+  <div class="activity {{ 'running' if t.check.available else 'done' }}">
+    {{ t.check.reason }}
+    {% if t.check.available %}
+    — <form class="inline-form"
+            hx-post="/i/{{ t.slug }}/modpacks/update"
+            hx-target="#modpacks-pane" hx-swap="outerHTML" hx-disabled-elt="this">
+      <input type="hidden" name="version" value="">
+      <input type="hidden" name="mode" value="">
+      <button class="btn small success" hx-disabled-elt="this">Update to {{ t.check.latest }}</button>
+    </form>
+    <span class="hint">{{ t.check.mode }}: {{ t.check.file }} ({{ t.check.size }})</span>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="file-note">This is a local pack. To update it, install a newer
+  server pack as a new instance (or delete and reinstall). The pack archive is
+  kept in the instance's pack/ folder.</div>
+  {% endif %}
+
+  {% else %}
+  <div class="empty-note">
+    This instance is a plain {{ t.kind }} — no modpack installed.
+  </div>
+  <div class="action-buttons">
+    <a class="btn success" href="/modpacks/search">Browse Modrinth</a>
+    <a class="btn" href="/modpacks/local">Install CurseForge pack</a>
+  </div>
+  {% endif %}
+</div>

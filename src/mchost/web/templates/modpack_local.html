@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}mchost — CurseForge pack{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title">Install a CurseForge server pack</h1>
+    <p class="dim">mchost does not download packs from CurseForge itself —
+    download the <strong>server pack</strong> zip, then point this form at it.
+    TeamAOF ServerStarter packs and ordinary manifest packs are supported.</p>
+    {% if error %}<div class="banner error">{{ error }}</div>{% endif %}
+
+    {% if step == 'path' %}
+    <form class="stacked-form" method="post" action="/modpacks/local/inspect">
+      <div class="form-row">
+        <label for="f-archive">Archive path</label>
+        <input type="text" id="f-archive" name="archive" value="{{ archive or '' }}"
+               placeholder="/home/user/Downloads/MyPack-Server-1.37.zip" required>
+      </div>
+      <div class="form-actions">
+        <a class="btn" href="/">Cancel</a>
+        <button type="submit" class="btn success">Inspect</button>
+      </div>
+    </form>
+
+    {% elif info %}
+    <div class="overview-card">
+      <div class="grid">
+        <div class="field"><span class="label">Pack name</span>
+          <span class="value">{{ info.name }}</span></div>
+        <div class="field"><span class="label">Pack version</span>
+          <span class="value">{{ info.pack_version or '—' }}</span></div>
+        <div class="field"><span class="label">Detected loader</span>
+          <span class="value">{{ info.loader or 'unknown' }} {{ info.loader_version or '' }}</span></div>
+        <div class="field"><span class="label">Minecraft</span>
+          <span class="value">{{ info.mc_version or 'unknown' }}</span></div>
+        {% if info.suggested_memory %}
+        <div class="field"><span class="label">Suggested memory</span>
+          <span class="value">{{ info.suggested_memory }}</span></div>
+        {% endif %}
+      </div>
+      <div class="file-note">{{ info.notes }}</div>
+    </div>
+    <form class="stacked-form" method="post" action="/modpacks/local/install">
+      <input type="hidden" name="archive" value="{{ archive }}">
+      <div class="form-row">
+        <label for="f-name">Instance name</label>
+        <input type="text" id="f-name" name="name" value="{{ info.name }}" required>
+      </div>
+      <div class="form-row">
+        <label for="f-loader">Loader</label>
+        <select id="f-loader" name="loader">
+          {% for loader in ['vanilla', 'paper', 'fabric', 'quilt', 'forge', 'neoforge'] %}
+          <option value="{{ loader }}" {{ 'selected' if (info.loader or 'vanilla') == loader }}>{{ loader }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="f-mc">Minecraft</label>
+        <input type="text" id="f-mc" name="mc_version" value="{{ info.mc_version or '' }}" required>
+      </div>
+      <div class="form-row">
+        <label for="f-lv">Loader build</label>
+        <input type="text" id="f-lv" name="loader_version" value="{{ info.loader_version or '' }}"
+               placeholder="blank = not pinned">
+      </div>
+      <div class="form-row">
+        <label for="f-mem">Memory</label>
+        <input type="text" id="f-mem" name="memory" value="{{ info.suggested_memory or '6G' }}">
+      </div>
+      <div class="form-actions">
+        <a class="btn" href="/modpacks/local">Back</a>
+        <button type="submit" class="btn success" hx-disabled-elt="this">Install</button>
+      </div>
+    </form>
+    <div class="file-note">ServerStarter and manifest packs download their mods
+    on install — this can take a while and move hundreds of megabytes.</div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

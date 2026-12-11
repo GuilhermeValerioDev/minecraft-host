@@ -1,8 +1,8 @@
 """Background jobs for long operations.
 
 Routes submit a job and render immediately. The job runs in a thread pool and
-publishes ``job`` events through the hub when it starts, finishes, or fails;
-the browser refreshes on those events (and on its regular polling) and shows
+publishes ``job`` events through the hub when it starts, finishes, fails, or
+makes progress (throttled); the browser refreshes on those events and shows
 the result in the instance's activity area.
 """
 
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import itertools
 import threading
+import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from typing import Callable
 from .events import EventHub
 
 MAX_FINISHED = 50
+PROGRESS_INTERVAL = 0.5
 
 
 def _now() -> str:
@@ -37,11 +39,20 @@ class Job:
     detail: str = ""
     error: str = ""
     progress: tuple[int, int] | None = None
+    progress_text: str = ""
     created_at: str = field(default_factory=_now)
     finished_at: str | None = None
+    hub: EventHub | None = field(default=None, repr=False)
+    _last_progress: float = field(default=-999.0, repr=False)
 
-    def set_progress(self, done: int, total: int) -> None:
+    def set_progress(self, done: int, total: int, text: str | None = None) -> None:
         self.progress = (int(done), max(0, int(total)))
+        if text is not None:
+            self.progress_text = text
+        now = time.monotonic()
+        if self.hub is not None and now - self._last_progress >= PROGRESS_INTERVAL:
+            self._last_progress = now
+            self.hub.publish("job", job=self.public())
 
     def note(self, text: str) -> None:
         self.detail = text
@@ -59,6 +70,7 @@ class Job:
         }
         if self.progress is not None:
             data["progress"] = self.progress
+            data["progress_text"] = self.progress_text
         return data
 
 
@@ -77,7 +89,7 @@ class JobManager:
     # -- submission ---------------------------------------------------------
 
     def submit(self, kind: str, label: str, fn: Callable[[Job], object], *, slug: str | None = None) -> Job:
-        job = Job(id=f"{kind}-{next(self._counter)}", kind=kind, label=label, slug=slug)
+        job = Job(id=f"{kind}-{next(self._counter)}", kind=kind, label=label, slug=slug, hub=self.hub)
         with self._lock:
             self._jobs[job.id] = job
         self.hub.publish("job", job=job.public())

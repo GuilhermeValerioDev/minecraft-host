@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}mchost — {{ project.title if project else 'modpack' }}{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    {% if not project %}
+      <div class="banner error">{{ error }}</div>
+      <div class="form-actions"><a class="btn" href="/modpacks/search">Back to search</a></div>
+    {% else %}
+      <h1 class="page-title">{{ project.title }} <span class="dim">· {{ '{:,}'.format(project.downloads) }} downloads</span></h1>
+      <p class="dim">{{ project.description }}</p>
+      <p><a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></p>
+      <form class="stacked-form" method="post" action="/modpacks/install">
+        <input type="hidden" name="project" value="{{ project.slug }}">
+        <div class="form-row">
+          <label for="f-version">Version</label>
+          <select id="f-version" name="version">
+            {% for version in versions %}
+            <option value="{{ version.version_number }}">
+              {{ version.version_number }} · {{ version.loaders | join(', ') }}
+              {% if version.game_versions %} · MC {{ version.game_versions[0] }}{% endif %}
+              {{ '(release)' if version.version_type == 'release' else '(' ~ version.version_type ~ ')' }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="f-name">Instance name</label>
+          <input type="text" id="f-name" name="name" value="{{ project.title }}">
+        </div>
+        <div class="form-row">
+          <label for="f-mode">Pack mode</label>
+          <select id="f-mode" name="mode">
+            <option value="auto">auto — prefer a published server pack</option>
+            <option value="server">server — require a server pack</option>
+            <option value="full">full — install the full pack</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="f-memory">Memory</label>
+          <input type="text" id="f-memory" name="memory" value="6G">
+        </div>
+        <div class="hint-row">The artifact is downloaded, verified against
+        Modrinth's SHA-512, and pinned in the instance config.</div>
+        <div class="form-actions">
+          <a class="btn" href="/modpacks/search">Cancel</a>
+          <button type="submit" class="btn success" hx-disabled-elt="this">Install</button>
+        </div>
+      </form>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

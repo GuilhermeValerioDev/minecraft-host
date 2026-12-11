@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}mchost — installing{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    {% if not job %}
+      <div class="banner error">That job is no longer tracked.</div>
+      <div class="form-actions"><a class="btn" href="/">Dashboard</a></div>
+    {% else %}
+      <h1 class="page-title">{{ job.label }}</h1>
+      <div class="overview-card" id="job-status" data-job="{{ job.id }}">
+        <div class="activity running"><span class="spinner"></span> Working…</div>
+        <div class="progress-text dim" id="job-progress"></div>
+      </div>
+      <script>
+      (function () {
+        var box = document.getElementById("job-status");
+        var id = box.getAttribute("data-job");
+        var progressEl = document.getElementById("job-progress");
+        var done = false;
+        function poll() {
+          if (done) { return; }
+          fetch("/api/jobs/" + id).then(function (r) { return r.json(); }).then(function (job) {
+            if (job.progress_text) { progressEl.textContent = job.progress_text; }
+            if (job.status === "done") {
+              done = true;
+              box.querySelector(".activity").className = "activity done";
+              box.querySelector(".activity").textContent = job.detail || "Done.";
+              setTimeout(function () {
+                window.location = job.slug ? "/i/" + job.slug : "/";
+              }, 900);
+            } else if (job.status === "error") {
+              done = true;
+              box.querySelector(".activity").className = "activity error";
+              box.querySelector(".activity").textContent = "Failed: " + job.error;
+            } else {
+              setTimeout(poll, 1200);
+            }
+          }).catch(function () { setTimeout(poll, 2000); });
+        }
+        poll();
+      })();
+      </script>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}mchost — Modrinth modpacks{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title">Modrinth modpacks</h1>
+    <form class="console-form" method="get" action="/modpacks/search">
+      <input type="search" name="q" value="{{ query }}" placeholder="Search Modrinth modpacks…" autofocus>
+      <button type="submit" class="btn success">Search</button>
+      <a class="btn" href="/modpacks/local">CurseForge pack…</a>
+    </form>
+    {% if error %}<div class="banner error">{{ error }}</div>{% endif %}
+    {% if results %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Pack</th><th>Description</th><th>Downloads</th><th class="actions-col"></th></tr></thead>
+        <tbody>
+          {% for hit in results %}
+          <tr>
+            <td class="file-name"><strong>{{ hit.title }}</strong><br><span class="dim">{{ hit.loaders | join(', ') }}{% if hit.game_versions %} · {{ hit.game_versions[-3:] | join(', ') }}{% endif %}</span></td>
+            <td class="dim desc-cell">{{ hit.description }}</td>
+            <td>{{ '{:,}'.format(hit.downloads) }}</td>
+            <td class="actions-col"><a class="btn small" href="/modpacks/pack/{{ hit.slug }}">Install</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}
