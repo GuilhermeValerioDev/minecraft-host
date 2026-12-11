@@ -1,0 +1,25 @@
+<aside id="sidebar"
+       hx-get="/fragments/sidebar?selected={{ selected or '' }}"
+       hx-trigger="every 4s, mchost-refresh from:body"
+       hx-target="this" hx-swap="outerHTML">
+  <div class="sidebar-title">Instances</div>
+  <button class="new-instance" disabled title="Coming soon">+ New instance</button>
+  {% for row in rows %}
+  <a href="/i/{{ row.slug }}" class="instance-row {{ 'selected' if selected == row.slug }}">
+    <span class="dot dot-{{ row.state }}" title="{{ row.state }}">●</span>
+    <span class="row-text">
+      <span class="row-name">{{ row.name }}</span>
+      <span class="row-version">{{ row.label }}</span>
+    </span>
+  </a>
+  {% endfor %}
+  {% for slug, message in errors %}
+  <div class="row-error" title="{{ message }}">{{ slug }}: unreadable config</div>
+  {% endfor %}
+  {% if not rows and not errors %}
+  <div class="empty-note">
+    No instances yet.<br>Create one from the CLI:<br>
+    <code>mchost new MyServer</code>
+  </div>
+  {% endif %}
+</aside>

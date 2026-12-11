@@ -1177,6 +1177,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("list", aliases=["ls"], parents=[common], help="list instances")
     sub.add_parser("tui", parents=[common], help="open the interactive dashboard")
+    web_parser = sub.add_parser(
+        "web", parents=[common], help="run the browser dashboard"
+    )
+    web_parser.add_argument("--host", default="127.0.0.1", help="bind address")
+    web_parser.add_argument("--port", type=int, default=8800, help="listen port")
+    web_parser.add_argument(
+        "--open", action="store_true", help="open the dashboard in a browser"
+    )
     sub.add_parser("doctor", parents=[common], help="check engine, ports, and instances")
     migrate_parser = sub.add_parser(
         "migrate", parents=[common], help="import the legacy .env configuration"
@@ -1414,6 +1422,8 @@ def _dispatch(layout: Layout, args: argparse.Namespace) -> int:
     command = args.command
     if command == "tui":
         return run_tui(layout)
+    if command == "web":
+        return cmd_web(layout, args)
     if command in ("list", "ls"):
         return cmd_list(layout)
     if command == "status":
@@ -1482,6 +1492,13 @@ def run_tui(layout: Layout) -> int:
     from .tui.app import MchostApp
 
     MchostApp(layout).run()
+    return 0
+
+
+def cmd_web(layout: Layout, args: argparse.Namespace) -> int:
+    from .web.serve import serve
+
+    serve(layout, host=args.host, port=args.port, open_browser=args.open)
     return 0
 
 

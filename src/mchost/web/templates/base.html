@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}mchost{% endblock %}</title>
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">mchost</span>
+  <span class="tagline">one server at a time</span>
+  {% if engine_error %}<span class="engine-error" title="{{ engine_error }}">⚠ engine unavailable</span>{% endif %}
+</header>
+{% if engine_error %}<div class="banner error">{{ engine_error }}</div>{% endif %}
+{% block body %}{% endblock %}
+<script>
+(function () {
+  var source = new EventSource("/api/events");
+  source.onmessage = function (event) {
+    if (!window.htmx) { return; }
+    var data = {};
+    try { data = JSON.parse(event.data || "{}"); } catch (err) { data = {}; }
+    htmx.trigger(document.body, "mchost-refresh", data);
+  };
+})();
+</script>
+</body>
+</html>

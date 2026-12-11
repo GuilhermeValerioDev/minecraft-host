@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}mchost — dashboard{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  {% with d=detail %}
+    {% include "partials/detail.html" %}
+  {% endwith %}
+</div>
+{% endblock %}
