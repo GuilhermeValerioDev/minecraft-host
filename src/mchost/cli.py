@@ -1185,6 +1185,12 @@ def build_parser() -> argparse.ArgumentParser:
     web_parser.add_argument(
         "--open", action="store_true", help="open the dashboard in a browser"
     )
+    passwd_parser = sub.add_parser(
+        "passwd", parents=[common], help="set or clear the web dashboard password"
+    )
+    passwd_parser.add_argument(
+        "--clear", action="store_true", help="remove the password (localhost-only use)"
+    )
     sub.add_parser("doctor", parents=[common], help="check engine, ports, and instances")
     migrate_parser = sub.add_parser(
         "migrate", parents=[common], help="import the legacy .env configuration"
@@ -1424,6 +1430,8 @@ def _dispatch(layout: Layout, args: argparse.Namespace) -> int:
         return run_tui(layout)
     if command == "web":
         return cmd_web(layout, args)
+    if command == "passwd":
+        return cmd_passwd(layout, args)
     if command in ("list", "ls"):
         return cmd_list(layout)
     if command == "status":
@@ -1502,6 +1510,37 @@ def cmd_web(layout: Layout, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_passwd(layout: Layout, args: argparse.Namespace) -> int:
+    import getpass
+
+    from .web import auth
+
+    if args.clear:
+        if auth.clear_password(layout):
+            console.print("[green]Cleared[/] the web dashboard password.")
+        else:
+            console.print("[dim]No password was set.[/]")
+        return 0
+
+    if not sys.stdin.isatty():
+        console.print("[red]error:[/] setting a password needs a TTY.")
+        return 1
+    password = getpass.getpass("Dashboard password: ")
+    confirm = getpass.getpass("Repeat password: ")
+    if not password:
+        console.print("[red]error:[/] password cannot be empty.")
+        return 1
+    if password != confirm:
+        console.print("[red]error:[/] passwords do not match.")
+        return 1
+    auth.set_password(layout, password)
+    console.print(
+        "[green]Saved.[/] The dashboard now asks for this password; binds on "
+        "0.0.0.0 are allowed."
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1511,7 +1550,7 @@ def main(argv: list[str] | None = None) -> int:
         console.print(f"[red]error:[/] {exc}")
         return 1
 
-    if args.command not in ("doctor", "migrate", "versions"):
+    if args.command not in ("doctor", "migrate", "versions", "passwd"):
         _auto_migrate(layout)
 
     try:

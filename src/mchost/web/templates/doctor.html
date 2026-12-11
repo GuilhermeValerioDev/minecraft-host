@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}mchost — doctor{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title">System health</h1>
+    {% if checks %}
+    <div class="overview-card">
+      <ul class="check-list">
+        {% for check in checks %}
+        <li class="check check-{{ check.status }}">
+          <span class="check-dot">
+            {{ {'ok': '✓', 'warn': '!', 'fail': '✗'}[check.status] }}
+          </span>
+          <span class="check-title">{{ check.title }}</span>
+          <span class="check-detail">{{ check.detail }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if legacy.present %}
+    <div class="overview-card">
+      <h2 class="section-title">Legacy .env</h2>
+      {% if legacy.migrated %}
+      <p class="dim">Present and already imported; not used by mchost.</p>
+      {% else %}
+      <p>The original single-server <code>.env</code> has not been imported yet.
+      This creates an instance from it without moving any world data.</p>
+      <form method="post" action="/migrate">
+        <button type="submit" class="btn success">Import legacy .env</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+      <a class="btn" href="/">Back to dashboard</a>
+      <a class="btn" href="/doctor">Re-run checks</a>
+    </div>
+  </main>
+</div>
+{% endblock %}

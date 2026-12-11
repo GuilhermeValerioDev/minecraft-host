@@ -8,10 +8,22 @@ import webbrowser
 import uvicorn
 
 from ..engine import Engine
-from ..errors import EngineError
+from ..errors import EngineError, MchostError
 from ..paths import Layout
 
 DEFAULT_PORT = 8800
+
+
+def check_bind(layout: Layout, host: str) -> None:
+    """Refuse a network bind without a dashboard password."""
+    from . import auth
+
+    if not auth.is_loopback(host) and not auth.has_password(layout):
+        raise MchostError(
+            f"binding {host} exposes the dashboard to the network, but no web "
+            "password is set. Run 'mchost passwd' first, or keep the default "
+            "127.0.0.1 bind and use a tunnel or reverse proxy."
+        )
 
 
 def serve(
@@ -23,6 +35,8 @@ def serve(
 ) -> None:
     """Block while serving the dashboard."""
     from .app import create_app
+
+    check_bind(layout, host)
 
     engine = None
     try:

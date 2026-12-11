@@ -7,6 +7,7 @@ The app is created with a :class:`~mchost.paths.Layout` and an optional
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import queue
 from contextlib import asynccontextmanager
@@ -14,9 +15,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -69,6 +71,39 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
         "/static", StaticFiles(directory=str(STATIC_DIR)), name="static"
     )
 
+    @app.middleware("http")
+    async def auth_middleware(request: Request, call_next):
+        from . import auth
+
+        # Cheap CSRF protection: reject cross-origin POSTs.
+        if request.method == "POST":
+            origin = request.headers.get("origin")
+            if origin:
+                from urllib.parse import urlparse
+
+                host = request.headers.get("host", "")
+                if urlparse(origin).netloc and urlparse(origin).netloc != host:
+                    return PlainTextResponse(
+                        "cross-origin request rejected", status_code=403
+                    )
+
+        if not auth.has_password(state.layout):
+            return await call_next(request)
+
+        path = request.url.path
+        if path.startswith("/static") or path == "/login":
+            return await call_next(request)
+
+        config = auth.load_config(state.layout)
+        token = auth.session_token(config)
+        cookie = request.cookies.get(auth.SESSION_COOKIE)
+        if token and cookie and hmac.compare_digest(cookie, token):
+            return await call_next(request)
+        next_url = request.url.path
+        if request.query_params:
+            next_url += f"?{request.query_params}"
+        return RedirectResponse(f"/login?next={quote(next_url)}", status_code=303)
+
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:
         """Stream hub events as server-sent events, with keep-alive pings."""
@@ -98,7 +133,16 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
             },
         )
 
-    from .routes import backups, dashboard, files, instance, logs, modpacks, new
+    from .routes import (
+        backups,
+        dashboard,
+        files,
+        instance,
+        logs,
+        modpacks,
+        new,
+        system,
+    )
 
     app.include_router(dashboard.router)
     app.include_router(logs.router)
@@ -107,6 +151,7 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
     app.include_router(files.router)
     app.include_router(backups.router)
     app.include_router(modpacks.router)
+    app.include_router(system.router)
 
     return app
 

@@ -1075,3 +1075,146 @@ def test_local_pack_inspect_reports_bad_archive(tmp_path, monkeypatch):
     response = client.post("/modpacks/local/inspect", data={"archive": "/tmp/nope.zip"})
     assert response.status_code == 200
     assert "could not read nope.zip" in response.text
+
+
+# -- auth and system pages ------------------------------------------------------------------
+
+
+def test_password_set_and_verify(tmp_path):
+    from mchost.web import auth
+
+    layout = Layout(tmp_path)
+    assert not auth.has_password(layout)
+    auth.set_password(layout, "hunter2")
+    assert auth.has_password(layout)
+    config = auth.load_config(layout)
+    assert auth.verify_password(config, "hunter2")
+    assert not auth.verify_password(config, "wrong")
+    assert auth.session_token(config)
+    assert auth.clear_password(layout)
+    assert not auth.has_password(layout)
+    assert not auth.clear_password(layout)
+
+
+def test_open_access_without_password(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/i/demo", follow_redirects=False)
+    assert response.status_code == 200
+    assert "mchost_session" not in response.headers.get("set-cookie", "")
+
+
+def test_password_required_and_login(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    from mchost.web import auth
+
+    auth.set_password(state.layout, "hunter2")
+    client.cookies.clear()
+
+    response = client.get("/i/demo", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login")
+
+    response = client.get("/login")
+    assert response.status_code == 200
+    assert "Dashboard password" in response.text
+
+    response = client.post("/login", data={"password": "wrong", "next": "/i/demo"})
+    assert response.status_code == 401
+    assert "Wrong password" in response.text
+
+    response = client.post(
+        "/login", data={"password": "hunter2", "next": "/i/demo"}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert "mchost_session" in response.headers.get("set-cookie", "")
+
+    response = client.get("/i/demo")
+    assert response.status_code == 200
+    assert "Demo" in response.text
+
+
+def test_static_bypasses_login(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    from mchost.web import auth
+
+    auth.set_password(state.layout, "hunter2")
+    client.cookies.clear()
+    response = client.get("/static/styles.css")
+    assert response.status_code == 200
+
+
+def test_cross_origin_post_rejected(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.post(
+        "/i/demo/stop",
+        data={},
+        headers={"Origin": "http://evil.example", "Host": "127.0.0.1:8800"},
+    )
+    assert response.status_code == 403
+    assert "cross-origin" in response.text
+
+
+def test_bind_guard_requires_password(tmp_path):
+    from mchost.errors import MchostError
+    from mchost.web import auth
+    from mchost.web.serve import check_bind
+
+    layout = Layout(tmp_path)
+    check_bind(layout, "127.0.0.1")  # loopback is always fine
+    auth.set_password(layout, "hunter2")
+    check_bind(layout, "0.0.0.0")  # password set: fine
+    auth.clear_password(layout)
+    try:
+        check_bind(layout, "0.0.0.0")
+        raise AssertionError("expected MchostError")
+    except MchostError as exc:
+        assert "mchost passwd" in str(exc)
+
+
+def test_doctor_page_renders_checks(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.doctor as doctor
+
+    monkeypatch.setattr(
+        doctor,
+        "detect_engine",
+        lambda: __import__("mchost.engine", fromlist=["EngineInfo"]).EngineInfo(
+            "docker", "docker", ("docker", "compose")
+        ),
+    )
+    response = client.get("/doctor")
+    assert response.status_code == 200
+    assert "System health" in response.text
+    assert "Container engine" in response.text
+    assert "Instances" in response.text
+
+
+def test_migrate_from_doctor_page(tmp_path):
+    client, _fake, state = make_host(tmp_path, names=())
+    (state.layout.root / ".env").write_text(
+        "INSTANCE=Legacy\nTYPE=FABRIC\nVERSION=1.20.4\nMEMORY=2G\nRCON_PASSWORD=pw\n",
+        encoding="utf-8",
+    )
+    response = client.post("/migrate", follow_redirects=False)
+    assert response.status_code == 303
+    wait_for_jobs(state)
+    assert state.layout.config_file("legacy").is_file()
+    response = client.get("/doctor")
+    assert "already imported" in response.text
+
+
+def test_passwd_cli_sets_and_clears(tmp_path, monkeypatch):
+    import mchost.cli as cli
+    from mchost.web import auth
+
+    class FakeStdin:
+        def isatty(self):
+            return True
+
+    layout = Layout(tmp_path)
+    monkeypatch.setattr(cli.sys, "stdin", FakeStdin())
+    monkeypatch.setattr("getpass.getpass", lambda *a, **kw: "hunter2")
+    assert cli.main(["--root", str(tmp_path), "passwd"]) == 0
+    assert auth.has_password(layout)
+    assert cli.main(["--root", str(tmp_path), "passwd", "--clear"]) == 0
+    assert not auth.has_password(layout)

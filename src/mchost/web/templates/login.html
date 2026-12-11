@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mchost — sign in</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="login-body">
+<div class="login-card">
+  <div class="brand">mchost</div>
+  <form method="post" action="/login" class="stacked-form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="password" name="password" placeholder="Dashboard password"
+           autofocus autocomplete="current-password" required>
+    {% if error %}<div class="banner error">{{ error }}</div>{% endif %}
+    <button type="submit" class="btn success">Sign in</button>
+  </form>
+</div>
+</body>
+</html>
