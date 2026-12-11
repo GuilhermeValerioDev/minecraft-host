@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}mchost — edit config{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    {% if not instance %}
+      <div class="banner error">{{ error }}</div>
+    {% elif error %}
+      <h1 class="page-title">Edit config</h1>
+      <div class="banner error">{{ error }}</div>
+      <div class="form-actions"><a class="btn" href="/i/{{ instance.slug }}/configs">Back</a></div>
+    {% else %}
+      <h1 class="page-title"><code>{{ file_path }}</code></h1>
+      <p class="dim">{{ full_path }}</p>
+      <form method="post" action="/i/{{ instance.slug }}/configs/edit" class="editor-form">
+        <input type="hidden" name="path" value="{{ file_path }}">
+        <textarea name="text" class="config-textarea" spellcheck="false">{{ text }}</textarea>
+        <div class="form-actions">
+          <a class="btn" href="/i/{{ instance.slug }}/configs">Cancel</a>
+          <button type="submit" class="btn success">Save</button>
+        </div>
+      </form>
+      <div class="file-note">Saves are atomic and preserve file permissions.
+      Restart the server to apply changes.</div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

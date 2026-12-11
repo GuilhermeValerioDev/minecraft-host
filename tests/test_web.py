@@ -506,3 +506,137 @@ def test_delete_stops_a_running_server(tmp_path):
     wait_for_jobs(state)
     assert ("down", "demo") in fake.calls
     assert not state.layout.config_file("demo").is_file()
+
+
+# -- mods and configs --------------------------------------------------------------------
+
+
+def mods_dir(state, *files, sub=""):
+    root = state.layout.server_dir("demo") / "mods"
+    if sub:
+        root = root / sub
+    root.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        (root / name).write_bytes(b"x" * 2048)
+    return root
+
+
+def test_mods_page_empty_folder(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    response = client.get("/i/demo/mods")
+    assert response.status_code == 200
+    assert "No mods/ folder yet" in response.text
+
+
+def test_mods_page_lists_files(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    mods_dir(state, "jei.jar", "sodium.jar.disabled")
+    response = client.get("/i/demo/mods")
+    assert response.status_code == 200
+    assert "jei.jar" in response.text
+    assert "sodium.jar.disabled" in response.text
+    assert ">enabled<" in response.text
+    assert ">disabled<" in response.text
+    assert "2 files" in response.text
+    assert "2.0 KB" in response.text
+
+
+def test_mod_toggle_disables_and_enables(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    root = mods_dir(state, "jei.jar")
+    response = client.post("/i/demo/mods/toggle", data={"path": "jei.jar"})
+    assert response.status_code == 200
+    assert (root / "jei.jar.disabled").is_file()
+    assert not (root / "jei.jar").is_file()
+    response = client.post("/i/demo/mods/toggle", data={"path": "jei.jar.disabled"})
+    assert (root / "jei.jar").is_file()
+
+
+def test_mod_delete_removes_file(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    root = mods_dir(state, "jei.jar")
+    response = client.post("/i/demo/mods/delete", data={"path": "jei.jar"})
+    assert response.status_code == 200
+    assert not (root / "jei.jar").exists()
+
+
+def test_mod_changes_require_stopped_server(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    root = mods_dir(state, "jei.jar")
+    fake.states["demo"] = "running"
+    response = client.post("/i/demo/mods/toggle", data={"path": "jei.jar"})
+    assert response.status_code == 200
+    assert "Stop the server before changing mods" in response.text
+    assert (root / "jei.jar").is_file()
+
+
+def test_mod_actions_reject_path_escape(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    mods_dir(state, "jei.jar")
+    for evil in ("../instance.toml", "/etc/passwd", "nope.jar", "..", ""):
+        response = client.post("/i/demo/mods/delete", data={"path": evil})
+        assert response.status_code == 200
+    assert state.layout.config_file("demo").is_file()  # still there
+    assert (state.layout.server_dir("demo") / "mods" / "jei.jar").is_file()
+
+
+def test_mods_fragment_route(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    mods_dir(state, "jei.jar")
+    response = client.get("/i/demo/fragments/files?kind=mods")
+    assert response.status_code == 200
+    assert 'id="file-pane"' in response.text
+    assert "jei.jar" in response.text
+
+
+def test_mods_fragment_rejects_unknown_kind(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    assert client.get("/i/demo/fragments/files?kind=world").status_code == 404
+
+
+def test_configs_page_lists_nested_files(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    config_dir = state.layout.server_dir("demo") / "config" / "jei"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "main.ini").write_text("a=1\n")
+    response = client.get("/i/demo/configs")
+    assert response.status_code == 200
+    assert "jei/main.ini" in response.text
+    assert "1 file" in response.text
+
+
+def test_config_editor_roundtrip(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    config_dir = state.layout.server_dir("demo") / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "main.conf").write_text("a=1\n", encoding="utf-8")
+
+    response = client.get("/i/demo/configs/edit", params={"path": "main.conf"})
+    assert response.status_code == 200
+    assert "a=1" in response.text
+
+    response = client.post(
+        "/i/demo/configs/edit",
+        data={"path": "main.conf", "text": "a=2\n"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/i/demo/configs"
+    assert (config_dir / "main.conf").read_text(encoding="utf-8") == "a=2\n"
+
+
+def test_config_editor_rejects_large_files(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    config_dir = state.layout.server_dir("demo") / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "big.conf").write_bytes(b"x" * (600 * 1024))
+    response = client.get("/i/demo/configs/edit", params={"path": "big.conf"})
+    assert response.status_code == 200
+    assert "too large to edit" in response.text
+
+
+def test_config_editor_rejects_path_escape(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    response = client.get("/i/demo/configs/edit", params={"path": "../../instance.toml"})
+    assert response.status_code == 200
+    assert "not a config file" in response.text

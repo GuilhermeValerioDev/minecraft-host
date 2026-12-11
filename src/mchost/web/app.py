@@ -96,12 +96,13 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
             },
         )
 
-    from .routes import dashboard, instance, logs, new
+    from .routes import dashboard, files, instance, logs, new
 
     app.include_router(dashboard.router)
     app.include_router(logs.router)
     app.include_router(new.router)
     app.include_router(instance.router)
+    app.include_router(files.router)
 
     return app
 
@@ -122,6 +123,16 @@ def safe_state(engine: Engine | None, slug: str) -> str:
         return engine.state(slug)
     except MchostError:
         return "unknown"
+
+
+def format_size(size: int) -> str:
+    """Human-readable byte size (ported from the TUI)."""
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TB"
 
 
 def format_uptime(started: datetime, now: datetime | None = None) -> str:
