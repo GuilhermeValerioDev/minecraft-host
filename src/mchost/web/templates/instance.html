@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}mchost — {{ name }}{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <nav class="tabs">
+      <a href="/i/{{ slug }}" class="tab {{ 'active' if tab == 'overview' else '' }}">Overview</a>
+      <a href="/i/{{ slug }}/logs" class="tab {{ 'active' if tab == 'logs' else '' }}">Logs</a>
+      <a href="/i/{{ slug }}/console" class="tab {{ 'active' if tab == 'console' else '' }}">Console</a>
+    </nav>
+    {% if tab == 'overview' %}
+      {% include "partials/detail.html" %}
+    {% elif tab == 'logs' %}
+      {% include "partials/logs.html" %}
+    {% else %}
+      {% include "partials/console.html" %}
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

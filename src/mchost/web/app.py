@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import queue
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ from ..errors import MchostError
 from ..paths import Layout
 from .events import EventHub
 from .jobs import JobManager
+from .logtail import LogTailManager
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -40,6 +42,7 @@ class WebState:
     engine_checked: bool = False
     hub: EventHub = field(default_factory=EventHub)
     jobs: JobManager | None = None
+    tails: LogTailManager = field(default_factory=LogTailManager)
 
     def __post_init__(self) -> None:
         if self.jobs is None:
@@ -50,7 +53,14 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
     hub = EventHub()
     state = WebState(layout=layout, engine=engine, hub=hub, jobs=JobManager(hub))
 
-    app = FastAPI(title="mchost", docs_url=None, redoc_url=None)
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            state.tails.stop_all()
+
+    app = FastAPI(title="mchost", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.mchost = state
     app.state.templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     app.mount(
@@ -86,9 +96,10 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
             },
         )
 
-    from .routes import dashboard
+    from .routes import dashboard, logs
 
     app.include_router(dashboard.router)
+    app.include_router(logs.router)
 
     return app
 

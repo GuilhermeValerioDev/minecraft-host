@@ -1,0 +1,3 @@
+<div class="console-line cmd">&gt; {{ command }}</div>
+{% if output %}<div class="console-line out">{{ output }}</div>{% endif %}
+{% if error %}<div class="console-line err">{{ error }}</div>{% endif %}

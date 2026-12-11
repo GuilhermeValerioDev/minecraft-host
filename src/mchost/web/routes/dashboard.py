@@ -1,11 +1,11 @@
-"""Dashboard routes: sidebar, instance detail, and lifecycle actions."""
+"""Dashboard routes: sidebar, instance pages, and lifecycle actions."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ...config import Instance, resolve_instance, scan_instances
 from ...errors import ConfigError, MchostError
@@ -101,28 +101,35 @@ def _render(request: Request, template: str, context: dict[str, Any]) -> HTMLRes
     return templates.TemplateResponse(request, template, context)
 
 
-async def _page(
-    request: Request, selected: str | None, error: str = ""
+def _instance_page(
+    request: Request,
+    state: WebState,
+    slug: str,
+    tab: str,
+    detail: dict[str, Any],
 ) -> HTMLResponse:
-    state: WebState = request.app.state.mchost
-    detail: dict[str, Any]
-    if selected:
-        try:
-            instance = _load(state, selected)
-            detail = _detail_context(state, instance, error=error)
-        except ConfigError as exc:
-            detail = {"instance": None, "error": str(exc)}
-    else:
-        detail = {"instance": None, "error": error}
     return _render(
         request,
-        "dashboard.html",
+        "instance.html",
         {
-            "sidebar": _sidebar_context(state, selected),
-            "detail": detail,
-            "engine_error": _engine_message(state),
+            "slug": slug,
+            "name": detail.get("instance").name
+            if detail.get("instance")
+            else slug,
+            "sidebar": _sidebar_context(state, slug),
+            "tab": tab,
+            "d": detail,
         },
     )
+
+
+def _overview_tab(request: Request, state: WebState, slug: str) -> HTMLResponse:
+    try:
+        instance = _load(state, slug)
+        detail = _detail_context(state, instance)
+    except ConfigError as exc:
+        detail = {"instance": None, "error": str(exc)}
+    return _instance_page(request, state, slug, "overview", detail)
 
 
 # -- pages and fragments --------------------------------------------------------
@@ -131,14 +138,20 @@ async def _page(
 @router.get("/")
 async def index(request: Request) -> HTMLResponse:
     state: WebState = request.app.state.mchost
-    instances, _ = _scan(state)
-    selected = instances[0].slug if instances else None
-    return await _page(request, selected)
+    instances, _errors = _scan(state)
+    if instances:
+        return RedirectResponse(f"/i/{instances[0].slug}", status_code=307)
+    return _render(
+        request,
+        "empty.html",
+        {"sidebar": _sidebar_context(state, None), "engine_error": _engine_message(state)},
+    )
 
 
 @router.get("/i/{slug}")
 async def instance_page(request: Request, slug: str) -> HTMLResponse:
-    return await _page(request, slug)
+    state: WebState = request.app.state.mchost
+    return _overview_tab(request, state, slug)
 
 
 @router.get("/fragments/sidebar")
@@ -150,16 +163,19 @@ async def sidebar_fragment(request: Request) -> HTMLResponse:
     )
 
 
-@router.get("/fragments/detail/{slug}")
-async def detail_fragment(request: Request, slug: str) -> HTMLResponse:
+@router.get("/fragments/action/{slug}")
+async def action_fragment(request: Request, slug: str) -> HTMLResponse:
     state: WebState = request.app.state.mchost
-    error = request.query_params.get("error", "")
-    return await _detail_fragment(request, state, slug, error)
+    return await _fragment(request, state, slug)
 
 
-async def _detail_fragment(
-    request: Request, state: WebState, slug: str, error: str = "", note: str = ""
-) -> HTMLResponse:
+@router.get("/fragments/overview/{slug}")
+async def overview_fragment(request: Request, slug: str) -> HTMLResponse:
+    state: WebState = request.app.state.mchost
+    return await _fragment(request, state, slug)
+
+
+async def _fragment(request: Request, state: WebState, slug: str) -> HTMLResponse:
     try:
         instance = _load(state, slug)
     except ConfigError as exc:
@@ -169,7 +185,7 @@ async def _detail_fragment(
     return _render(
         request,
         "partials/detail.html",
-        {"d": _detail_context(state, instance, error=error, note=note)},
+        {"d": _detail_context(state, instance)},
     )
 
 
@@ -192,28 +208,24 @@ async def _action(
     assert jobs is not None
 
     if engine is None:
-        return await _detail_fragment(
-            request, state, slug, error=_engine_message(state)
-        )
+        return await _action_error(request, state, slug, error=_engine_message(state))
 
     try:
         instance = _load(state, slug)
     except ConfigError as exc:
-        return _render(
-            request, "partials/detail.html", {"d": {"instance": None, "error": str(exc)}}
-        )
+        return await _action_error(request, state, slug, error=str(exc))
 
     label = {"start": "Starting", "stop": "Stopping", "restart": "Restarting"}[kind]
 
     try:
         if kind == "stop":
             if safe_state(engine, slug) == "missing":
-                return await _detail_fragment(
+                return await _action_error(
                     request, state, slug, note=f"{slug} has no container yet."
                 )
         else:
             if engine.is_running(slug) and kind == "start":
-                return await _detail_fragment(
+                return await _action_error(
                     request, state, slug, note=f"{slug} is already running."
                 )
             others = [
@@ -222,20 +234,16 @@ async def _action(
                 if other.slug != slug and engine.is_running(other.slug)
             ]
             if others and not switch:
-                names = ", ".join(
-                    _load(state, other).name for other in others
-                )
-                return await _detail_fragment(
+                names = ", ".join(_load(state, other).name for other in others)
+                return await _action_error(
                     request,
                     state,
                     slug,
-                    error=(
-                        f"{names} is running. mchost runs one server at a "
-                        "time; switch to this instance to replace it."
-                    ),
+                    f"{names} is running. mchost runs one server at a time; "
+                    "switch to this instance to replace it.",
                 )
     except MchostError as exc:
-        return await _detail_fragment(request, state, slug, error=str(exc))
+        return await _action_error(request, state, slug, error=str(exc))
 
     def run(job) -> str:
         if kind == "start":
@@ -249,7 +257,43 @@ async def _action(
         )
 
     jobs.submit(kind, f"{label} {instance.name}", run, slug=slug)
-    return await _detail_fragment(request, state, slug)
+    return await _action_response(request, state, slug)
+
+
+async def _action_error(
+    request: Request,
+    state: WebState,
+    slug: str,
+    error: str = "",
+    note: str = "",
+) -> HTMLResponse:
+    try:
+        instance = _load(state, slug)
+    except ConfigError as exc:
+        return _render(
+            request, "partials/actionbar.html", {"d": {"instance": None, "error": str(exc)}}
+        )
+    return _render(
+        request,
+        "partials/actionbar.html",
+        {"d": _detail_context(state, instance, error=error, note=note)},
+    )
+
+
+async def _action_response(
+    request: Request, state: WebState, slug: str
+) -> HTMLResponse:
+    try:
+        instance = _load(state, slug)
+    except ConfigError as exc:
+        return _render(
+            request, "partials/actionbar.html", {"d": {"instance": None, "error": str(exc)}}
+        )
+    return _render(
+        request,
+        "partials/actionbar.html",
+        {"d": _detail_context(state, instance)},
+    )
 
 
 @router.post("/i/{slug}/start")

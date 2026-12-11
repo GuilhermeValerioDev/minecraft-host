@@ -18,6 +18,9 @@ class FakeEngine:
     def state(self, slug: str) -> str:
         return self.states.get(slug, "missing")
 
+    def container_name(self, slug: str) -> str:
+        return f"mc-{slug}"
+
     def is_running(self, slug: str) -> bool:
         return self.state(slug) == "running"
 

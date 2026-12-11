@@ -1,0 +1,40 @@
+{% if d and d.instance %}
+<div id="overview"
+     hx-get="/fragments/overview/{{ d.instance.slug }}"
+     hx-trigger="every 4s, mchost-refresh from:body"
+     hx-target="this" hx-swap="outerHTML">
+  <div class="overview-card">
+    <div class="grid">
+      <div class="field"><span class="label">Status</span>
+        <span class="value">{{ d.state }}{% if d.uptime %} · up {{ d.uptime }}{% endif %}</span></div>
+      <div class="field"><span class="label">Kind</span>
+        <span class="value">{{ d.instance.kind }}</span></div>
+      <div class="field"><span class="label">Loader / version</span>
+        <span class="value">{{ d.instance.version_label }}</span></div>
+      <div class="field"><span class="label">Minecraft</span>
+        <span class="value">{{ d.instance.mc_version }}</span></div>
+      <div class="field"><span class="label">Java</span>
+        <span class="value">{{ d.instance.java }}</span></div>
+      <div class="field"><span class="label">Memory</span>
+        <span class="value">{{ d.instance.memory }}</span></div>
+      <div class="field"><span class="label">Timezone</span>
+        <span class="value">{{ d.instance.tz }}</span></div>
+      <div class="field"><span class="label">Game port</span>
+        <span class="value">{{ d.instance.port }}</span></div>
+      <div class="field"><span class="label">RCON</span>
+        <span class="value">127.0.0.1:{{ d.instance.rcon_port }}</span></div>
+      {% if d.instance.bluemap_port %}
+      <div class="field"><span class="label">BlueMap</span>
+        <span class="value">:{{ d.instance.bluemap_port }}</span></div>
+      {% endif %}
+      <div class="field"><span class="label">Created</span>
+        <span class="value">{{ d.instance.created_at or '—' }}</span></div>
+    </div>
+  </div>
+
+  <div class="hint-row">
+    Editing, mods, configs, backups, and modpacks arrive in the next phases.
+    Until then use the CLI: <code>mchost --help</code>
+  </div>
+</div>
+{% endif %}

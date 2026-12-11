@@ -247,3 +247,82 @@ a { color: inherit; text-decoration: none; }
 .hint-row { color: var(--dim); font-size: 13px; }
 
 .empty-state { color: var(--dim); padding: 40px 10px; line-height: 1.8; }
+
+/* -- tabs ------------------------------------------------------------------------ */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  padding: 8px 16px;
+  font-size: 14px;
+  color: var(--dim);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tab:hover { color: var(--text); }
+
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+/* -- logs and console --------------------------------------------------------------- */
+
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.dim { color: var(--dim); }
+
+.log-view {
+  flex: 1;
+  min-height: 300px;
+  overflow-y: auto;
+  background: #101216;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #cdd3e0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-view > div { padding: 0; }
+
+.console-form {
+  display: flex;
+  gap: 8px;
+}
+
+.console-form input {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.console-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.console-line.cmd { color: var(--accent); margin-top: 6px; }
+.console-line.out { color: #cdd3e0; }
+.console-line.err { color: var(--red); }
+.console-line.log { color: #7f879b; }

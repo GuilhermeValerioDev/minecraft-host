@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}mchost — no instances{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <div class="empty-state">
+      <p>No instances yet.</p>
+      <p>Create one from the CLI:<br>
+        <code>mchost new MyServer --loader neoforge --mc-version 1.21.1</code></p>
+      <p class="dim">The dashboard's own creation wizard is coming in a later phase.</p>
+    </div>
+  </main>
+</div>
+{% endblock %}

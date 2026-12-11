@@ -1,0 +1,33 @@
+<div class="log-toolbar">
+  <span id="log-status" class="dim">connecting…</span>
+</div>
+<div id="log-view" class="log-view"></div>
+<script>
+(function () {
+  var view = document.getElementById("log-view");
+  var status = document.getElementById("log-status");
+  var count = 0;
+  var MAX = 5000;
+  function append(text) {
+    var div = document.createElement("div");
+    div.textContent = text;
+    view.appendChild(div);
+    count++;
+    while (count > MAX && view.firstChild) {
+      view.removeChild(view.firstChild);
+      count--;
+    }
+    view.scrollTop = view.scrollHeight;
+  }
+  var source = new EventSource("/api/logs/{{ slug }}");
+  source.onopen = function () { status.textContent = "live"; };
+  source.onerror = function () { status.textContent = "reconnecting…"; };
+  source.onmessage = function (event) {
+    if (status.textContent !== "live") { status.textContent = "live"; }
+    try {
+      var data = JSON.parse(event.data);
+      if (typeof data.line === "string") { append(data.line); }
+    } catch (err) { /* ignore malformed frames */ }
+  };
+})();
+</script>

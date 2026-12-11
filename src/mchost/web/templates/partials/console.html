@@ -1,0 +1,50 @@
+<div id="console-view" class="log-view console">
+  {% for line in recent %}<div>{{ line }}</div>{% endfor %}
+</div>
+<form class="console-form"
+      hx-post="/i/{{ slug }}/cmd"
+      hx-target="#console-view" hx-swap="beforeend">
+  <input type="text" name="command" id="console-input"
+         placeholder="RCON command…" autocomplete="off" autofocus>
+  <button type="submit" class="btn success" hx-disabled-elt="this">Send</button>
+</form>
+<script>
+(function () {
+  var view = document.getElementById("console-view");
+  var count = {{ recent | length }};
+  var MAX = 5000;
+  function trim() {
+    while (count > MAX && view.firstChild) {
+      view.removeChild(view.firstChild);
+      count--;
+    }
+  }
+  function scroll() {
+    view.scrollTop = view.scrollHeight;
+  }
+  // Appended server-log lines (streamed live like the Logs tab).
+  var source = new EventSource("/api/logs/{{ slug }}");
+  source.onmessage = function (event) {
+    try {
+      var data = JSON.parse(event.data);
+      if (typeof data.line === "string") {
+        var div = document.createElement("div");
+        div.className = "console-line log";
+        div.textContent = data.line;
+        view.appendChild(div);
+        count++;
+        trim();
+        scroll();
+      }
+    } catch (err) { /* ignore malformed frames */ }
+  };
+  // Command responses (htmx swaps fragments in before this runs).
+  document.body.addEventListener("htmx:afterSwap", function (event) {
+    if (event.target === view) {
+      count = view.children.length;
+      trim();
+      scroll();
+    }
+  });
+})();
+</script>

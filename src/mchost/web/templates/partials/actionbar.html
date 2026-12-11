@@ -1,0 +1,52 @@
+{% if d and d.instance %}
+<div id="action-bar"
+     hx-get="/fragments/action/{{ d.instance.slug }}"
+     hx-trigger="every 4s, mchost-refresh from:body"
+     hx-target="this" hx-swap="outerHTML">
+  <div class="action-bar">
+    <div class="detail-heading">
+      <span class="detail-title">{{ d.instance.name }}</span>
+      <span class="state-badge state-{{ d.state }}">{{ d.state }}</span>
+    </div>
+    <div class="action-buttons">
+      <button class="btn success"
+              hx-post="/i/{{ d.instance.slug }}/start"
+              hx-target="#action-bar" hx-swap="outerHTML" hx-disabled-elt="this"
+              {{ 'disabled' if d.running or d.active_job else '' }}>Start</button>
+      <button class="btn danger"
+              hx-post="/i/{{ d.instance.slug }}/stop"
+              hx-target="#action-bar" hx-swap="outerHTML" hx-disabled-elt="this"
+              {{ 'disabled' if (d.state == 'missing' or d.state == 'unknown' or d.active_job) else '' }}>Stop</button>
+      <button class="btn"
+              hx-post="/i/{{ d.instance.slug }}/restart"
+              hx-target="#action-bar" hx-swap="outerHTML" hx-disabled-elt="this"
+              hx-confirm="{{ 'Stop ' ~ (d.others | join(', ')) ~ ' and ' if d.others else '' }}restart {{ d.instance.name }}?"
+              {{ 'disabled' if d.active_job else '' }}>Restart</button>
+      {% if d.others and not d.running and not d.active_job %}
+      <button class="btn warning"
+              hx-post="/i/{{ d.instance.slug }}/switch"
+              hx-target="#action-bar" hx-swap="outerHTML" hx-disabled-elt="this"
+              hx-confirm="Stop {{ d.others | join(', ') }} and start {{ d.instance.name }}?">Switch to this server</button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if d.error %}<div class="banner error">{{ d.error }}</div>{% endif %}
+  {% if d.note %}<div class="banner note">{{ d.note }}</div>{% endif %}
+  {% if d.engine_error %}<div class="banner error">{{ d.engine_error }}</div>{% endif %}
+
+  {% if d.active_job %}
+  <div class="activity running">
+    <span class="spinner"></span> {{ d.active_job.label }}…
+  </div>
+  {% elif d.last_job and d.last_job.status == 'error' %}
+  <div class="activity error">{{ d.last_job.label }} failed: {{ d.last_job.error }}</div>
+  {% elif d.last_job and d.last_job.status == 'done' and d.last_job.detail %}
+  <div class="activity done">{{ d.last_job.detail }}</div>
+  {% endif %}
+</div>
+{% else %}
+<div id="action-bar">
+  {% if d and d.error %}<div class="banner error">{{ d.error }}</div>{% endif %}
+</div>
+{% endif %}
