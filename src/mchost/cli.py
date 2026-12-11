@@ -170,7 +170,7 @@ def cmd_list(layout: Layout) -> int:
     console.print(_instances_table(layout, engine))
     console.print(
         "[dim]start · stop · restart · switch · status · logs · console · "
-        "cmd · versions · tui[/]"
+        "cmd · versions · web[/]"
     )
     return 0
 
@@ -1176,7 +1176,6 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("list", aliases=["ls"], parents=[common], help="list instances")
-    sub.add_parser("tui", parents=[common], help="open the interactive dashboard")
     web_parser = sub.add_parser(
         "web", parents=[common], help="run the browser dashboard"
     )
@@ -1426,8 +1425,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _dispatch(layout: Layout, args: argparse.Namespace) -> int:
     command = args.command
-    if command == "tui":
-        return run_tui(layout)
     if command == "web":
         return cmd_web(layout, args)
     if command == "passwd":
@@ -1482,25 +1479,13 @@ def _dispatch(layout: Layout, args: argparse.Namespace) -> int:
         return cmd_doctor(layout)
 
     if sys.stdin.isatty() and sys.stdout.isatty():
-        return run_tui(layout)
+        # Bare `mchost` opens the browser dashboard.
+        return cmd_web(layout, argparse.Namespace(host="127.0.0.1", port=8800, open=False))
 
     console.print(f"[bold]mchost {__version__}[/] — containerized Minecraft hosting")
-    console.print("[dim]The interactive dashboard needs a TTY; showing the instance list.[/]")
+    console.print("[dim]The web dashboard needs a TTY; showing the instance list.[/]")
     console.print()
     return cmd_list(layout)
-
-
-def run_tui(layout: Layout) -> int:
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        console.print(
-            "[red]error:[/] the dashboard needs a TTY; use 'mchost list' "
-            "or the CLI commands."
-        )
-        return 1
-    from .tui.app import MchostApp
-
-    MchostApp(layout).run()
-    return 0
 
 
 def cmd_web(layout: Layout, args: argparse.Namespace) -> int:

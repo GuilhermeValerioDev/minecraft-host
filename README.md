@@ -1,12 +1,13 @@
 # mchost
 
-A terminal app for hosting and managing containerized Minecraft servers. It
-started as a single Docker Compose file for one server on a handheld PC; it is
-now a host directory with a mouse-friendly dashboard, multiple instances, and
-pinned Minecraft/loader versions.
+A browser dashboard and CLI for hosting and managing containerized Minecraft
+servers. It started as a single Docker Compose file for one server on a
+handheld PC; it is now a host directory with a web dashboard, multiple
+instances, and pinned Minecraft/loader versions.
 
-Run `./mchost` (or `mchost tui`) to open the dashboard. Everything the
-dashboard does is also available as a scriptable command.
+Run `./mchost` (or `mchost web`) and open http://127.0.0.1:8800 to use the
+dashboard. Everything the dashboard does is also available as a scriptable
+command.
 
 ---
 
@@ -17,39 +18,26 @@ dashboard does is also available as a scriptable command.
 - 📌 Pin the exact Minecraft version and loader build for every instance
 - ✏️ Edit instance name, memory, Minecraft version, and loader build in one form
 - 📦 Multiple instances, one running at a time (stable ports, no surprises)
-- 🖥️ Mouse-first terminal dashboard with sidebar, tabs, live logs, and RCON console
-- ⏱️ Live uptime clock in the Overview while an instance is running
-- ➕ Add-instance chooser: custom server, Modrinth pack, or local CurseForge pack
+- 🌐 Browser dashboard with sidebar, tabs, live logs, and an RCON console
+- ⏱️ Live uptime in the Overview while an instance is running
+- ➕ Add-instance wizard: custom server, Modrinth pack, or local CurseForge pack
 - 📂 Mods and Configs tabs: search, enable/disable/delete mods, and edit configs in-app
 - 💾 World and full backups with RCON-safe snapshots, retention, and restore
 - 🧩 Modrinth modpack browser with server-pack preference and SHA-512 pinning
 - ⬆️ Modpack update checks and in-place updates, with the pack's Modrinth link
 - 📥 Install local CurseForge server packs you downloaded yourself
-- 🗑️ Delete an instance, its data, and its backups with confirmation
+- 🗑️ Delete an instance, its data, and its backups with typed confirmation
 - 🎚️ Change the Java heap post-creation, even for imported prebuilt packs
-- ⌨️ Full keyboard shortcuts and a `Ctrl+P` command palette
-- 🖱️ Right-click context menus and header action buttons
+- 🖱️ Real buttons everywhere: live progress bars for installs and backups
+- ⚡ Server-sent events keep logs, state, and job progress live
+- 🔐 Optional dashboard password with a login page; cross-origin POST protection
 - 🧾 Scriptable CLI: create, start, stop, switch, logs, RCON commands
 - 🔁 Import the original single-server `.env` without moving world data
-- 🔐 RCON bound to `127.0.0.1` by default
-- 🩺 `mchost doctor` for engine, port, memory, and ownership checks
+- 🔒 RCON bound to `127.0.0.1` by default
+- 🩺 `mchost doctor` and a System health page for engine, port, and ownership checks
 - 🗺️ BlueMap port published out of the box
 - 🔄 Syncthing-friendly: existing instance data paths are preserved
-- 🌐 Works well with Tailscale for remote play
-
----
-
-## Screenshots
-
-| Dashboard | Modpack browser |
-| --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Modrinth browser](docs/screenshots/modpack-browser.png) |
-
-| Edit instance | Local CurseForge pack |
-| --- | --- |
-| ![Edit instance](docs/screenshots/edit-instance.png) | ![Local pack installer](docs/screenshots/local-pack.png) |
-
-_Demo data. The dashboard is fully operable with a mouse._
+- 📡 Works well with Tailscale for remote play
 
 ---
 
@@ -68,9 +56,9 @@ minecraft-host/
 │   ├── files.py           # mod/config filesystem operations
 │   ├── instances.py       # lifecycle helpers (delete)
 │   ├── cli.py             # mchost commands
-│   └── tui/               # Textual dashboard, modals, theme
-├── tests/                 # 123 tests; mostly no Docker required
-├── docs/screenshots/
+│   └── web/               # FastAPI + HTMX dashboard, SSE, jobs, auth
+├── tests/                 # 180 tests; mostly no Docker required
+├── docs/screenshots/      # screenshots of the previous terminal dashboard
 ├── instances/<slug>/      # per-instance config, compose, pack, data
 ├── backups/<slug>/        # per-instance backup archives
 ├── scripts/mc             # compatibility shim
@@ -104,8 +92,10 @@ mchost is deliberately small and dependency-light:
   flattens the server files.
 - **Backups:** `backups.py` uses RCON `save-off`/`save-all flush`/`save-on`,
   writes a manifest with checksums, and supports retention and safe restore.
-- **TUI:** Textual screens and modals share the same core services as the CLI.
-  Long operations run in worker threads so the dashboard stays responsive.
+- **Web dashboard:** FastAPI serves HTMX pages; long operations run as
+  background jobs in threads, and server-sent events push log lines, container
+  state, and job progress to the browser. All screens share the same core
+  services as the CLI — neither layer duplicates business logic.
 - **Compatibility:** the original single-server `.env` is migrated without
   moving world data, preserving Syncthing paths.
 
@@ -124,7 +114,7 @@ mchost is deliberately small and dependency-light:
 From this directory:
 
 ```bash
-./mchost                 # open the dashboard
+./mchost                 # start the web dashboard on http://127.0.0.1:8800
 ./mchost doctor          # check the engine, ports, and existing instances
 ./mchost list            # first run imports the legacy .env automatically
 ./mchost new MyServer --loader fabric --mc-version 1.20.4 --loader-version 0.15.11 --memory 6G
@@ -132,39 +122,31 @@ From this directory:
 ./mchost logs my-server
 ```
 
-In the dashboard:
+In the dashboard (http://127.0.0.1:8800):
 
-- Click an instance in the sidebar to open it. Instance cards are boxed;
-  actions live in the header and the right-click menu.
-- Click `+ New instance` (or press `n`) and choose **Custom server**,
-  **Modrinth pack**, or **CurseForge pack**. Custom opens the version wizard;
-  Modrinth opens the browser; CurseForge opens the local-archive installer.
-- Use the header buttons for Start / Stop / Restart / Edit.
-- Right-click a row for Start, Stop, Restart, Edit instance, Backup, and Reveal data.
-- Click tabs to switch between Overview, Console, Logs, Mods, Configs, Backups,
-  and Modpacks.
-- **Mods**: use the filter box to search the list, then select a file to
-  Enable/Disable (renames with `.disabled`) or Delete. The server must be
-  stopped for changes.
-- **Configs**: use the filter box to search, then select a file and click Edit
-  for an in-app text editor. Changes apply on the next restart.
-- **Backups**: create world/full backups, restore, delete, and reveal.
-- **Modpacks**: browse Modrinth, install a pack, check for updates, update in
-  place, copy the pack's Modrinth link, or install a local CurseForge server
-  pack you downloaded.
-- The **Overview** shows status, loader/MC, ports, memory, and a live uptime
-  clock while the server is running. Use **Edit server.properties** there to
-  open the file in the in-app editor (start the server once if it does not
-  exist yet).
-- **Edit instance**: click `Edit`, press `e`, or right-click → **Edit instance**
-  to change the display name, Java heap, Minecraft version, and loader build.
-  This also works for imported prebuilt packs; restart to apply runtime changes.
-- **Delete**: right-click an instance and choose **Delete instance**. The
-  confirmation lists the instance, data, and backup paths; deleting stops the
-  container and removes all three.
-- Click `Ctrl+P` or the `⌘` button for the command palette.
-- Keyboard: `s` start, `x` stop, `r` restart, `e` edit, `b` backup, `n` new,
-  `F5` refresh, `?` help, `q` quit.
+- Click an instance in the sidebar to open it; use the tabs Overview, Logs,
+  Console, Mods, Configs, Backups, and Modpacks.
+- Start / Stop / Restart / Edit / Delete live in the action bar. Starting a
+  second instance while one runs offers a **Switch** button instead of failing.
+- `+ New instance` opens the chooser: **Custom server** (with live Minecraft
+  and loader-build pickers), **Modrinth pack** (browser with search, version
+  and mode selection), or **CurseForge pack** (inspect a downloaded server
+  pack, then install with progress).
+- **Logs** streams the container output live; **Console** sends RCON commands
+  over the same stream.
+- **Mods**: filter the list, then Enable/Disable (renames with `.disabled`) or
+  Delete per row. The server must be stopped for changes.
+- **Configs**: open any file in the in-app editor (UTF-8, up to 512 KB).
+- **Backups**: create world/full backups, restore, delete, and prune.
+- **Modpacks**: shows the installed pack with its Modrinth link, checks for
+  updates, and updates in place.
+- Editing (name, memory, Minecraft version, loader build) is one form at
+  `/i/<slug>/edit`; compose.yaml can be previewed, and deletion asks you to
+  type the instance name.
+- **System health** runs the same checks as `mchost doctor` and offers a
+  one-click import of the legacy `.env`.
+- Set a password with `mchost passwd` before binding `--host 0.0.0.0` (e.g.
+  for Tailscale); the dashboard then requires a login.
 
 List versions without opening the dashboard:
 
@@ -230,8 +212,8 @@ image tag is derived from the Minecraft version (`java8`, `java17`, `java21`,
 
 When `--loader-version` is omitted, `mchost new` resolves the recommended build
 from the loader's own metadata and writes that exact version. Existing
-instances can be changed from the dashboard's `Edit` button (`e`), which updates
-the display name, Java heap, Minecraft version, and loader build in one form.
+instances can be changed from the dashboard's `Edit` button, which updates the
+display name, Java heap, Minecraft version, and loader build in one form.
 For local pack instances, the resolved versions are written back into the pack
 metadata so the generated compose file follows them. The same version data is
 available from the shell with `mchost versions`.
@@ -251,7 +233,7 @@ the target.
 ### Memory
 
 The Java heap is stored as `MEMORY` in the generated compose file. Change it
-after creation from the dashboard (`e` or **Edit instance**) or from the shell:
+after creation from the dashboard's **Edit** form or from the shell:
 
 ```bash
 mchost memory my-server 8G
@@ -265,37 +247,38 @@ Restart the instance to apply the new heap.
 ## CLI reference
 
 ```text
-mchost | mchost tui                 open the interactive dashboard
-mchost list | ls                    list instances and their state
-mchost status [name]                details for one instance
-mchost new <name> [options]         create an instance
+mchost | mchost web                  run the web dashboard (default port 8800)
+mchost passwd [--clear]              set or clear the dashboard password
+mchost list | ls                     list instances and their state
+mchost status [name]                 details for one instance
+mchost new <name> [options]          create an instance
 mchost versions <loader> [--mc-version X]  list Minecraft or loader versions
-mchost start <name> [--switch]      start (optionally replacing the running one)
-mchost stop <name>                  stop and restore file ownership
-mchost restart <name>               stop, restore ownership, start
-mchost switch <name>                stop whatever is running, start this one
-mchost logs <name> [--tail N]       follow container logs
-mchost console <name>               interactive RCON console
-mchost cmd <name> "<command>"       send one RCON command
-mchost path <name> [--json]         show config, data, and backup paths
-mchost compose <name> [--write]     show or regenerate compose.yaml
+mchost start <name> [--switch]       start (optionally replacing the running one)
+mchost stop <name>                   stop and restore file ownership
+mchost restart <name>                stop, restore ownership, start
+mchost switch <name>                 stop whatever is running, start this one
+mchost logs <name> [--tail N]        follow container logs
+mchost console <name>                interactive RCON console
+mchost cmd <name> "<command>"        send one RCON command
+mchost path <name> [--json]          show config, data, and backup paths
+mchost compose <name> [--write]      show or regenerate compose.yaml
 mchost backup <name> [--kind world|full] [--keep N]
-mchost backups <name> [--json]      list backups
+mchost backups <name> [--json]       list backups
 mchost restore <name> <id|latest> [--start] [--yes]
-mchost prune <name> [--keep N]      delete old backups
+mchost prune <name> [--keep N]       delete old backups
 mchost delete-backup <name> <id> [--yes]
 mchost modpack search <query> [--limit N] [--json]
 mchost modpack versions <slug> [--json]
 mchost modpack resolve <slug> [--version V] [--mode auto|server|full]
 mchost modpack install <slug> [--version V] [--name NAME] [--mode ...]
-mchost modpack check <instance>     check for a newer pack version
+mchost modpack check <instance>      check for a newer pack version
 mchost modpack update <instance> [--version V] [--mode ...] [--no-restart]
 mchost modpack local <path> [--name NAME] [--loader L] [--mc-version V]
-mchost memory <name> <value>        change Java heap (e.g. 8G)
-mchost delete <name> [--yes]        delete the instance, data, and backups
-mchost import <dir> [options]       adopt an existing server directory
-mchost migrate [--force]            import the legacy .env
-mchost doctor                       health checks
+mchost memory <name> <value>         change Java heap (e.g. 8G)
+mchost delete <name> [--yes]         delete the instance, data, and backups
+mchost import <dir> [options]        adopt an existing server directory
+mchost migrate [--force]             import the legacy .env
+mchost doctor                        health checks
 ```
 
 Global option: `--root <dir>` selects the host directory. By default mchost
@@ -418,7 +401,7 @@ records the project, version, artifact, checksum, and resolved loader/MC so the
 install is reproducible.
 
 The browser shows the selected pack's Modrinth page as a clickable link (and a
-**Copy link** button for terminals without hyperlink support). The **Modpacks**
+**Copy link** button). The **Modpacks**
 tab shows the installed pack, its link, and a **Check for updates** action.
 Updates re-resolve the server/full artifact, verify the new SHA-512, replace
 the pack file, update the loader/MC fields, and restart the server if it was
@@ -511,8 +494,8 @@ uv run pytest
 
 The suite covers config/compose generation, migration, version and Modrinth
 resolution, backup archives and restores, local CurseForge pack inspection,
-instance deletion, and Textual flows using a fake engine. Most tests do not
-need Docker or network access.
+instance deletion, and the web routes, jobs, and auth using a fake engine.
+Most tests do not need Docker or network access.
 
 For a guided reading order through the codebase, see
 [LEARNING.md](LEARNING.md).
@@ -520,8 +503,10 @@ For a guided reading order through the codebase, see
 ### Good to know
 
 - RCON is published on `127.0.0.1` by default.
+- The web dashboard binds to `127.0.0.1:8800` by default; set a password with
+  `mchost passwd` before binding it to the network.
 - `instance.toml` and generated `compose.yaml` are mode `600` because they
-  contain the RCON password.
+  contain the RCON password; so is `.mchost/web.json`.
 - Backups contain world/config data; store them somewhere you trust.
 - mchost runs one server at a time so ports stay stable.
 - The original `.env` is kept for the `scripts/mc` shim; mchost itself uses
@@ -532,8 +517,7 @@ For a guided reading order through the codebase, see
 ## Status and roadmap
 
 - **Phase 1 — foundation and CLI:** done.
-- **Phase 2 — dashboard:** done. Sidebar, overview, live logs, RCON console,
-  command palette, right-click menus, and mouse actions.
+- **Phase 2 — terminal dashboard:** done (superseded by the web port).
 - **Phase 3 — versioning and new instances:** done. Live metadata providers for
   Mojang, PaperMC, Fabric, Quilt, NeoForge, and Forge; `mchost versions`; the
   new-instance wizard with recommended/latest markers; and a combined
@@ -544,10 +528,12 @@ For a guided reading order through the codebase, see
 - **Phase 5 — modpacks:** done. Modrinth search, server-pack preference for
   `.mrpack`/`.zip`, SHA-512 pinning, local installs, update checks, in-place
   updates, Modrinth links, and user-provided CurseForge server packs.
+- **Phase 6 — web port:** done. FastAPI + HTMX dashboard with full feature
+  parity; the terminal dashboard was removed.
 
 Possible next steps: native async RCON, creating/renaming config files from the
 UI, drag-free mod ordering/profiles, concurrent instances with per-instance
-ports, and a read-only web status page.
+ports, and web screenshots for this README.
 
 ---
 
