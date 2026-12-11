@@ -35,7 +35,7 @@ def test_parse_env_file(tmp_path):
     assert values["MEMORY"] == "4G"
 
 
-def test_migrate_keeps_legacy_data_path_for_syncthing(tmp_path):
+def test_migrate_keeps_legacy_data_path(tmp_path):
     layout = Layout(tmp_path)
     layout.ensure()
     write_legacy_env(tmp_path)
@@ -52,7 +52,7 @@ def test_migrate_keeps_legacy_data_path_for_syncthing(tmp_path):
     assert result.instance.rcon_password == "80085"
     assert result.instance.data_dir == "instances/FTBNeoTech/server"
 
-    # The world stayed exactly where Syncthing expects it.
+    # The world stayed exactly where it was.
     kept = tmp_path / "instances" / "FTBNeoTech" / "server" / "server.properties"
     assert kept.read_text(encoding="utf-8") == "motd=hi\n"
     assert layout.server_dir_for(result.instance) == legacy_server.resolve()

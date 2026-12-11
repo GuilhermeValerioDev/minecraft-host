@@ -36,7 +36,7 @@ command.
 - 🔒 RCON bound to `127.0.0.1` by default
 - 🩺 `mchost doctor` and a System health page for engine, port, and ownership checks
 - 🗺️ BlueMap port published out of the box
-- 🔄 Syncthing-friendly: existing instance data paths are preserved
+- 🔄 Machine-portable: existing instance data paths are preserved
 - 📡 Works well with Tailscale for remote play
 
 ---
@@ -97,7 +97,7 @@ mchost is deliberately small and dependency-light:
   state, and job progress to the browser. All screens share the same core
   services as the CLI — neither layer duplicates business logic.
 - **Compatibility:** the original single-server `.env` is migrated without
-  moving world data, preserving Syncthing paths.
+  moving world data, preserving existing data paths.
 
 ---
 
@@ -318,7 +318,7 @@ The old workflow used `INSTANCE`, `TYPE`, `VERSION`, `MEMORY`, `TZ`, and
 
 - The instance is written to `instances/<slug>/instance.toml`.
 - **The data stays at `instances/<INSTANCE>/server`.** Renaming that folder
-  would make Syncthing see a delete/create pair, so `instance.toml` records a
+  would make the data path change under a running setup, so `instance.toml` records a
   `data_dir` pointing at the original path instead.
 - Compose mounts that path relatively (`../FTBNeoTech/server:/data:Z`).
 - `.env` is left untouched so `scripts/mc` keeps working.

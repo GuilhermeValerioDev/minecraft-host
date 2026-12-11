@@ -80,8 +80,8 @@ def migrate(layout: Layout) -> MigrationResult:
     slug = slugify(legacy_name)
     layout.instance_dir(slug).mkdir(parents=True, exist_ok=True)
 
-    # Keep the existing data path exactly where it was. Renaming it would make
-    # Syncthing see a delete/create pair and potentially re-download the world.
+    # Keep the existing data path exactly where it was. Renaming it would move
+    # the world out from under an already-running setup.
     legacy_server = layout.instances_dir / legacy_name / "server"
     legacy_server.mkdir(parents=True, exist_ok=True)
     data_dir = None if legacy_name == slug else f"instances/{legacy_name}/server"

@@ -84,7 +84,7 @@ class Layout:
         """The data directory, which may live outside the instance folder.
 
         Legacy imports keep their original ``instances/<name>/server`` path so
-        that Syncthing does not see a rename and re-download the world.
+        that a running setup's data path never moves.
         """
         if instance.data_dir:
             return (self.root / instance.data_dir).resolve()
