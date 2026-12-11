@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}mchost — new custom server{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title">New custom server</h1>
+    {% if error %}<div class="banner error">{{ error }}</div>{% endif %}
+    <form class="stacked-form" method="post" action="/new/custom">
+      <div class="form-row">
+        <label for="f-name">Name</label>
+        <input type="text" id="f-name" name="name" required
+               value="{{ form.get('name', '') }}" placeholder="My Server">
+        <span class="hint">Becomes the slug and container name (mc-&lt;slug&gt;).</span>
+      </div>
+
+      <div class="form-row">
+        <label for="f-loader">Loader</label>
+        <select id="f-loader" name="loader"
+                hx-get="/new/custom/versions"
+                hx-include="#f-loader"
+                hx-target="#mc-slot" hx-swap="outerHTML">
+          {% for loader in loaders %}
+          <option value="{{ loader }}" {{ 'selected' if defaults.loader == loader }}>{{ labels[loader] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-row">
+        <label for="f-mc">Minecraft</label>
+        <span id="mc-slot"
+              hx-get="/new/custom/versions?loader={{ defaults.loader }}"
+              hx-trigger="load" hx-target="this" hx-swap="outerHTML">
+          <select id="f-mc" disabled><option>loading versions…</option></select>
+        </span>
+      </div>
+
+      <div class="form-row">
+        <label for="f-build">Loader build</label>
+        <span id="build-slot" class="build-slot"><span class="dim">pick a Minecraft version first</span></span>
+      </div>
+
+      <div class="form-row">
+        <label for="f-memory">Memory</label>
+        <input type="text" id="f-memory" name="memory" value="{{ defaults.memory }}" placeholder="4G">
+        <span class="hint">Java heap, e.g. 4G or 2048M.</span>
+      </div>
+
+      <div class="form-row">
+        <label for="f-tz">Timezone</label>
+        <input type="text" id="f-tz" name="tz" value="{{ defaults.tz }}">
+      </div>
+
+      <div class="form-row">
+        <label for="f-java">Java</label>
+        <select id="f-java" name="java_version">
+          <option value="">Auto (recommended)</option>
+          {% for v in (8, 11, 17, 21, 25) %}
+          <option value="{{ v }}">{{ v }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-row">
+        <label for="f-port">Game port</label>
+        <input type="number" id="f-port" name="port" value="{{ defaults.port }}" min="1" max="65535">
+      </div>
+
+      <div class="form-row">
+        <label for="f-rcon-port">RCON port</label>
+        <input type="number" id="f-rcon-port" name="rcon_port" value="{{ defaults.rcon_port }}" min="1" max="65535">
+        <span class="hint">Published on 127.0.0.1 only.</span>
+      </div>
+
+      <div class="form-row">
+        <label class="check-label">
+          <input type="checkbox" name="bluemap" checked> BlueMap port
+        </label>
+        <input type="number" name="bluemap_port" value="{{ defaults.bluemap_port }}" min="1" max="65535" class="narrow">
+      </div>
+
+      <div class="form-row">
+        <label for="f-motd">MOTD</label>
+        <input type="text" id="f-motd" name="motd" value="{{ form.get('motd', '') }}" placeholder="optional message of the day">
+      </div>
+
+      <div class="form-actions">
+        <a class="btn" href="/new">Cancel</a>
+        <button type="submit" class="btn success">Create instance</button>
+      </div>
+    </form>
+  </main>
+</div>
+{% endblock %}

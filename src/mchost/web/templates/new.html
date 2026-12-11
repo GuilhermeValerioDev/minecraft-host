@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}mchost — new instance{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title">Add an instance</h1>
+    <div class="chooser">
+      <a class="card" href="/new/custom">
+        <div class="card-title">Custom server</div>
+        <div class="card-text">Vanilla, Paper, Fabric, Quilt, Forge, or NeoForge.
+        Pick the exact Minecraft version and loader build.</div>
+      </a>
+      <a class="card disabled" aria-disabled="true">
+        <div class="card-title">Modrinth pack</div>
+        <div class="card-text">Browse and install modpacks from Modrinth.
+        <em>Coming in the modpack phase.</em></div>
+      </a>
+      <a class="card disabled" aria-disabled="true">
+        <div class="card-title">CurseForge pack</div>
+        <div class="card-text">Install a server pack you downloaded yourself.
+        <em>Coming in the modpack phase.</em></div>
+      </a>
+    </div>
+  </main>
+</div>
+{% endblock %}

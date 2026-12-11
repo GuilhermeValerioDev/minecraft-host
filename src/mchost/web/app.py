@@ -96,10 +96,12 @@ def create_app(layout: Layout, engine: Engine | None = None) -> FastAPI:
             },
         )
 
-    from .routes import dashboard, logs
+    from .routes import dashboard, instance, logs, new
 
     app.include_router(dashboard.router)
     app.include_router(logs.router)
+    app.include_router(new.router)
+    app.include_router(instance.router)
 
     return app
 

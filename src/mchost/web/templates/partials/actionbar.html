@@ -28,6 +28,8 @@
               hx-target="#action-bar" hx-swap="outerHTML" hx-disabled-elt="this"
               hx-confirm="Stop {{ d.others | join(', ') }} and start {{ d.instance.name }}?">Switch to this server</button>
       {% endif %}
+      <a class="btn" href="/i/{{ d.instance.slug }}/edit">Edit</a>
+      <a class="btn danger" href="/i/{{ d.instance.slug }}/delete">Delete</a>
     </div>
   </div>
 

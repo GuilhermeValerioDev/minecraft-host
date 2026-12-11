@@ -277,3 +277,232 @@ def test_snapshot_returns_lines():
     fake = echo_engine()
     lines = snapshot(fake, "demo")
     assert lines == ["logs --tail 200 mc-demo"]
+
+
+# -- creation wizard -------------------------------------------------------------------
+
+
+def test_chooser_renders_cards(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/new")
+    assert response.status_code == 200
+    assert "/new/custom" in response.text
+    assert "Custom server" in response.text
+    assert "Modrinth pack" in response.text
+
+
+def test_versions_fragment_lists_mc_versions(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+
+    monkeypatch.setattr(
+        versions, "supported_mc_versions", lambda loader, **kw: ["1.21.1", "1.20.4"]
+    )
+    response = client.get("/new/custom/versions?loader=fabric")
+    assert response.status_code == 200
+    assert 'name="mc_version"' in response.text
+    assert ">1.21.1<" in response.text
+
+
+def test_versions_fragment_reports_fetch_errors(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+    from mchost.errors import MchostError
+
+    def boom(loader, **kw):
+        raise MchostError("network down")
+
+    monkeypatch.setattr(versions, "supported_mc_versions", boom)
+    response = client.get("/new/custom/versions?loader=fabric")
+    assert response.status_code == 200
+    assert "network down" in response.text
+
+
+def test_builds_fragment_marks_recommended(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+    from mchost.versions import LoaderBuild
+
+    builds = [
+        LoaderBuild(version="0.15.11", recommended=True),
+        LoaderBuild(version="0.16.0", latest=True),
+    ]
+    monkeypatch.setattr(versions, "loader_builds", lambda loader, mc: builds)
+    response = client.get(
+        "/new/custom/builds?loader=fabric&mc_version=1.20.4"
+    )
+    assert response.status_code == 200
+    assert 'name="loader_version"' in response.text
+    assert 'value="0.15.11" selected' in response.text or "selected" in response.text
+    assert "(recommended" in response.text or "recommended" in response.text
+
+
+def test_builds_fragment_for_vanilla_has_no_select(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/new/custom/builds?loader=vanilla&mc_version=1.21.1")
+    assert response.status_code == 200
+    assert 'type="hidden" name="loader_version"' in response.text
+    assert '<select id="f-build"' not in response.text
+    assert "no loader build" in response.text
+
+
+def test_create_custom_instance(tmp_path):
+    client, _fake, state = make_host(tmp_path, names=())
+    response = client.post(
+        "/new/custom",
+        data={
+            "name": "My Server",
+            "loader": "fabric",
+            "mc_version": "1.20.4",
+            "loader_version": "0.15.11",
+            "memory": "6G",
+            "tz": "UTC",
+            "port": "25565",
+            "rcon_port": "25575",
+            "bluemap": "on",
+            "bluemap_port": "8100",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/i/my-server"
+    from mchost.config import load_instance
+
+    instance = load_instance(state.layout, "my-server")
+    assert instance.loader == "fabric"
+    assert instance.loader_version == "0.15.11"
+    assert instance.memory == "6G"
+    assert instance.bluemap_port == 8100
+    assert state.layout.compose_file("my-server").is_file()
+    assert instance.rcon_password  # generated
+
+
+def test_create_custom_rejects_duplicate(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.post(
+        "/new/custom",
+        data={"name": "Demo", "loader": "vanilla", "mc_version": "1.21.1"},
+    )
+    assert response.status_code == 200
+    assert "already exists" in response.text
+
+
+def test_create_custom_rejects_bad_memory(tmp_path):
+    client, _fake, state = make_host(tmp_path, names=())
+    response = client.post(
+        "/new/custom",
+        data={"name": "Bad", "loader": "vanilla", "mc_version": "1.21.1", "memory": "lots"},
+    )
+    assert response.status_code == 200
+    assert "memory must look like" in response.text.lower()
+    from mchost.paths import Layout as L
+
+    assert not L(state.layout.root).config_file("bad").is_file()
+
+
+def test_create_without_minecraft_version(tmp_path):
+    client, _fake, _state = make_host(tmp_path, names=())
+    response = client.post(
+        "/new/custom", data={"name": "NoMC", "loader": "fabric", "mc_version": ""}
+    )
+    assert response.status_code == 200
+    assert "Pick a Minecraft version" in response.text
+
+
+# -- edit ---------------------------------------------------------------------------
+
+
+def test_edit_form_shows_current_values(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/i/demo/edit")
+    assert response.status_code == 200
+    assert 'value="Demo"' in response.text
+    assert 'value="2G"' in response.text
+    assert 'value="1.20.4"' in response.text
+    assert 'value="0.15.11"' in response.text
+
+
+def test_edit_applies_changes(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    response = client.post(
+        "/i/demo/edit",
+        data={"name": "Renamed", "memory": "8G", "mc_version": "1.21.1", "loader_version": ""},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/i/demo"
+    from mchost.config import load_instance
+
+    instance = load_instance(state.layout, "demo")
+    assert instance.name == "Renamed"
+    assert instance.memory == "8G"
+    assert instance.mc_version == "1.21.1"
+    assert instance.loader_version is None
+    assert instance.java_version == 21
+    compose = state.layout.compose_file("demo").read_text(encoding="utf-8")
+    assert "MEMORY: 8G" in compose
+    assert "VERSION: 1.21.1" in compose
+
+
+def test_edit_rejects_bad_memory(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.post(
+        "/i/demo/edit",
+        data={"name": "Demo", "memory": "huge", "mc_version": "1.20.4", "loader_version": "0.15.11"},
+    )
+    assert response.status_code == 200
+    assert "Memory must look like" in response.text
+
+
+# -- compose preview -------------------------------------------------------------------
+
+
+def test_compose_view_shows_generated_file(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    response = client.get("/i/demo/compose")
+    assert response.status_code == 200
+    assert "image: itzg/minecraft-server:java17" in response.text
+    assert "generated file" in response.text
+
+
+# -- deletion -------------------------------------------------------------------------
+
+
+def test_delete_confirm_lists_paths(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    response = client.get("/i/demo/delete")
+    assert response.status_code == 200
+    assert "Type <strong>Demo</strong>" in response.text
+    assert str(state.layout.server_dir("demo")) in response.text
+    assert str(state.layout.backups_for("demo")) in response.text
+
+
+def test_delete_requires_exact_name(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    response = client.post("/i/demo/delete", data={"confirm": "wrong"})
+    assert response.status_code == 200
+    assert "Type <strong>Demo</strong> to confirm" in response.text
+    assert "exactly to confirm the deletion" in response.text
+    assert state.layout.config_file("demo").is_file()
+
+
+def test_delete_removes_everything(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    (state.layout.server_dir("demo") / "world").mkdir(parents=True, exist_ok=True)
+    state.layout.backups_for("demo").mkdir(parents=True, exist_ok=True)
+    response = client.post("/i/demo/delete", data={"confirm": "Demo"}, follow_redirects=False)
+    assert response.status_code == 303
+    wait_for_jobs(state)
+    assert not state.layout.instance_dir("demo").exists()
+    assert not state.layout.server_dir("demo").exists()
+    assert not state.layout.backups_for("demo").exists()
+
+
+def test_delete_stops_a_running_server(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    fake.states["demo"] = "running"
+    response = client.post("/i/demo/delete", data={"confirm": "Demo"}, follow_redirects=False)
+    assert response.status_code == 303
+    wait_for_jobs(state)
+    assert ("down", "demo") in fake.calls
+    assert not state.layout.config_file("demo").is_file()

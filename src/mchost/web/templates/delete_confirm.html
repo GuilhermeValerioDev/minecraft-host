@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}mchost — delete {{ instance.name if instance else slug }}{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title danger-title">Delete instance</h1>
+    {% if not instance %}
+      <div class="banner error">{{ error }}</div>
+    {% else %}
+      <div class="banner error">
+        This stops the container and permanently removes everything listed
+        below. There is no undo.
+      </div>
+      <div class="overview-card">
+        <ul class="path-list">
+          {% for label, path in paths.items() %}
+          <li><span class="label">{{ label }}</span><code>{{ path }}</code></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% if error %}<div class="banner error">{{ error }}</div>{% endif %}
+      <form class="stacked-form" method="post" action="/i/{{ instance.slug }}/delete">
+        <div class="form-row">
+          <label for="f-confirm">Type <strong>{{ instance.name }}</strong> to confirm</label>
+          <input type="text" id="f-confirm" name="confirm" autocomplete="off" required>
+        </div>
+        <div class="form-actions">
+          <a class="btn" href="/i/{{ instance.slug }}">Cancel</a>
+          <button type="submit" class="btn danger">Delete everything</button>
+        </div>
+      </form>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

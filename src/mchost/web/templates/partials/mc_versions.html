@@ -1,0 +1,15 @@
+{% if error %}
+<div class="banner error">{{ error }}</div>
+{% elif not versions %}
+<select id="f-mc" name="mc_version" disabled><option>no versions available</option></select>
+{% else %}
+<select id="f-mc" name="mc_version"
+        hx-get="/new/custom/builds"
+        hx-include="#f-loader, #f-mc"
+        hx-target="#build-slot" hx-swap="innerHTML">
+  <option value="" disabled selected>pick a version…</option>
+  {% for version in versions %}
+  <option value="{{ version }}">{{ version }}</option>
+  {% endfor %}
+</select>
+{% endif %}

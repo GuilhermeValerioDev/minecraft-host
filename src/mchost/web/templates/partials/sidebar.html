@@ -3,7 +3,7 @@
        hx-trigger="every 4s, mchost-refresh from:body"
        hx-target="this" hx-swap="outerHTML">
   <div class="sidebar-title">Instances</div>
-  <button class="new-instance" disabled title="Coming soon">+ New instance</button>
+  <a href="/new" class="new-instance">+ New instance</a>
   {% for row in rows %}
   <a href="/i/{{ row.slug }}" class="instance-row {{ 'selected' if selected == row.slug }}">
     <span class="dot dot-{{ row.state }}" title="{{ row.state }}">●</span>

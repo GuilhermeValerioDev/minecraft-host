@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}mchost — compose {{ instance.name if instance else slug }}{% endblock %}
+{% block body %}
+<div class="layout">
+  {% with rows=sidebar.rows, selected=sidebar.selected, errors=sidebar.errors %}
+    {% include "partials/sidebar.html" %}
+  {% endwith %}
+  <main class="detail-pane">
+    <h1 class="page-title">compose.yaml <span class="dim">· {{ source }}</span></h1>
+    {% if not instance %}
+      <div class="banner error">{{ error }}</div>
+    {% else %}
+      <p class="dim">Generated from instance.toml. Edit the instance instead of
+      this file — it is rewritten on every start and change.</p>
+      <pre class="code-view">{{ compose }}</pre>
+      <div class="form-actions">
+        <a class="btn" href="/i/{{ instance.slug }}">Back</a>
+        <a class="btn" href="/i/{{ instance.slug }}/edit">Edit instance</a>
+      </div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}
