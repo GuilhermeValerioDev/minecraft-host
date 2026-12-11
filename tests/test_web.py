@@ -640,3 +640,120 @@ def test_config_editor_rejects_path_escape(tmp_path):
     response = client.get("/i/demo/configs/edit", params={"path": "../../instance.toml"})
     assert response.status_code == 200
     assert "not a config file" in response.text
+
+
+# -- backups ---------------------------------------------------------------------------
+
+
+def seed_world(state, marker: str) -> None:
+    world = state.layout.server_dir("demo") / "world"
+    world.mkdir(parents=True, exist_ok=True)
+    (world / "level.dat").write_text(marker, encoding="utf-8")
+
+
+def test_backups_page_empty(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    response = client.get("/i/demo/backups")
+    assert response.status_code == 200
+    assert "No backups yet" in response.text
+    assert "Backup world" in response.text
+    assert "keeping 5" in response.text
+
+
+def test_backup_world_creates_archive(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    response = client.post("/i/demo/backup", data={"kind": "world"})
+    assert response.status_code == 200
+    wait_for_jobs(state)
+    backups = state.layout.backups_for("demo")
+    archives = list(backups.glob("*/backup.tar.gz"))
+    assert len(archives) == 1
+    assert (archives[0].parent / "manifest.json").is_file()
+    response = client.get("/i/demo/fragments/backups")
+    assert "world" in response.text
+    assert "keeping 5" in response.text
+
+
+def test_backup_full_lists_kind(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    response = client.post("/i/demo/backup", data={"kind": "full"})
+    assert response.status_code == 200
+    wait_for_jobs(state)
+    response = client.get("/i/demo/fragments/backups")
+    assert ">full<" in response.text
+
+
+def test_backup_rejects_unknown_kind(tmp_path):
+    client, _fake, state = make_host(tmp_path)
+    seed_world(state, "x")
+    response = client.post("/i/demo/backup", data={"kind": "everything"})
+    assert response.status_code == 200
+    assert "world or full" in response.text
+
+
+def test_backup_quiesces_running_server(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    fake.states["demo"] = "running"
+    client.post("/i/demo/backup", data={"kind": "world"})
+    wait_for_jobs(state)
+    rcon_calls = [
+        call for call in fake.calls if call[0] == "exec" and "rcon-cli" in call[2]
+    ]
+    commands = [call[2][1] for call in rcon_calls]
+    assert "save-off" in commands
+    assert "save-all flush" in commands
+    assert "save-on" in commands
+
+
+def test_backup_delete(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    client.post("/i/demo/backup", data={"kind": "world"})
+    wait_for_jobs(state)
+    backup_id = state.layout.backups_for("demo").iterdir().__next__().name
+    response = client.post("/i/demo/backups/delete", data={"id": backup_id})
+    assert response.status_code == 200
+    assert "No backups yet" in response.text
+
+
+def test_backup_prune_keeps_newest(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    for _ in range(3):
+        client.post("/i/demo/backup", data={"kind": "world"})
+        wait_for_jobs(state)
+    response = client.post("/i/demo/backups/prune", data={"keep": "1"})
+    assert response.status_code == 200
+    remaining = list(state.layout.backups_for("demo").iterdir())
+    assert len(remaining) == 1
+
+
+def test_backup_restore_replaces_data(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    client.post("/i/demo/backup", data={"kind": "world"})
+    wait_for_jobs(state)
+    # Corrupt the world after the backup
+    seed_world(state, "corrupted")
+    response = client.post("/i/demo/backups/restore", data={"id": "latest"})
+    assert response.status_code == 200
+    wait_for_jobs(state)
+    world_file = state.layout.server_dir("demo") / "world" / "level.dat"
+    assert world_file.read_text(encoding="utf-8") == "original"
+
+
+def test_backup_restore_restarts_running_server(tmp_path):
+    client, fake, state = make_host(tmp_path)
+    seed_world(state, "original")
+    fake.states["demo"] = "running"
+    client.post("/i/demo/backup", data={"kind": "world"})
+    wait_for_jobs(state)
+    client.post("/i/demo/backups/restore", data={"id": "latest"})
+    wait_for_jobs(state)
+    lifecycle = [call[0] for call in fake.calls if call[0] in ("up", "down")]
+    # stop for backup quiesce is RCON only; restore must down then up
+    assert lifecycle.count("up") >= 1 and lifecycle.count("down") >= 1
+    assert fake.state("demo") == "running"

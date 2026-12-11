@@ -149,6 +149,19 @@ def _instance_shell(request, state, slug, tab, extra) -> HTMLResponse:
         detail = _detail_context(state, instance)
     except MchostError as exc:
         detail = {"instance": None, "error": str(exc)}
+        extra.setdefault(
+            "table",
+            {
+                "kind": tab,
+                "folder": "mods",
+                "slug": slug,
+                "rows": [],
+                "summary": "",
+                "running": False,
+                "error": str(exc),
+                "root": "",
+            },
+        )
     context = {
         "slug": slug,
         "name": slug,

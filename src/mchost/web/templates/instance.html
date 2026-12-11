@@ -12,6 +12,7 @@
       <a href="/i/{{ slug }}/console" class="tab {{ 'active' if tab == 'console' else '' }}">Console</a>
       <a href="/i/{{ slug }}/mods" class="tab {{ 'active' if tab == 'mods' else '' }}">Mods</a>
       <a href="/i/{{ slug }}/configs" class="tab {{ 'active' if tab == 'configs' else '' }}">Configs</a>
+      <a href="/i/{{ slug }}/backups" class="tab {{ 'active' if tab == 'backups' else '' }}">Backups</a>
     </nav>
     {% include "partials/actionbar.html" %}
     {% if tab == 'overview' %}
@@ -20,6 +21,8 @@
       {% include "partials/logs.html" %}
     {% elif tab == 'console' %}
       {% include "partials/console.html" %}
+    {% elif tab == 'backups' %}
+      {% with t=table %}{% include "partials/backups_table.html" %}{% endwith %}
     {% else %}
       {% with t=table %}{% include "partials/files_table.html" %}{% endwith %}
     {% endif %}

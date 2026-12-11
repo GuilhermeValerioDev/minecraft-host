@@ -1,0 +1,64 @@
+{% if t.error %}<div class="banner note">{{ t.error }}</div>{% endif %}
+<div id="backups-pane"
+     hx-get="/i/{{ t.slug }}/fragments/backups"
+     hx-trigger="mchost-refresh from:body"
+     hx-target="this" hx-swap="outerHTML">
+  <div class="log-toolbar">
+    <span class="summary">{{ t.count }} backup{{ 's' if t.count != 1 }} · keeping {{ t.keep }}</span>
+    <form class="inline-form" hx-post="/i/{{ t.slug }}/backup" hx-target="#backups-pane" hx-swap="outerHTML">
+      <input type="hidden" name="kind" value="world">
+      <button class="btn small success" hx-disabled-elt="this">Backup world</button>
+    </form>
+    <form class="inline-form" hx-post="/i/{{ t.slug }}/backup" hx-target="#backups-pane" hx-swap="outerHTML">
+      <input type="hidden" name="kind" value="full">
+      <button class="btn small" hx-disabled-elt="this">Full</button>
+    </form>
+    <button class="btn small"
+            hx-get="/i/{{ t.slug }}/fragments/backups"
+            hx-target="#backups-pane" hx-swap="outerHTML">Refresh</button>
+  </div>
+  {% if t.rows %}
+  <div class="table-wrap">
+    <table class="data-table" id="backups-table">
+      <thead>
+        <tr><th>Created</th><th>Kind</th><th>Size</th><th>SHA-256</th><th>ID</th><th class="actions-col">Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for row in t.rows %}
+        <tr>
+          <td>{{ row.created }}</td>
+          <td><span class="mod-state {{ 'disabled' if row.kind == 'full' }}">{{ row.kind }}</span></td>
+          <td>{{ row.size }}</td>
+          <td class="mono-dim">{{ row.sha256 }}…</td>
+          <td class="mono-dim">{{ row.id }}</td>
+          <td class="actions-col">
+            <form class="inline-form" hx-post="/i/{{ t.slug }}/backups/restore" hx-target="#backups-pane" hx-swap="outerHTML"
+                  hx-confirm="Restore {{ row.id }}? This replaces the instance data with the backup contents.">
+              <input type="hidden" name="id" value="{{ row.id }}">
+              <button class="btn small warning" hx-disabled-elt="this">Restore</button>
+            </form>
+            <form class="inline-form" hx-post="/i/{{ t.slug }}/backups/delete" hx-target="#backups-pane" hx-swap="outerHTML"
+                  hx-confirm="Delete backup {{ row.id }}? This cannot be undone.">
+              <input type="hidden" name="id" value="{{ row.id }}">
+              <button class="btn small danger" hx-disabled-elt="this">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-note">No backups yet.</div>
+  {% endif %}
+  <div class="form-row prune-row">
+    <form class="inline-form" hx-post="/i/{{ t.slug }}/backups/prune" hx-target="#backups-pane" hx-swap="outerHTML">
+      <label class="check-label" for="prune-keep">Keep</label>
+      <input type="number" id="prune-keep" name="keep" value="{{ t.keep }}" min="1" max="100" class="narrow">
+      <button class="btn small" hx-disabled-elt="this">Prune old backups</button>
+    </form>
+  </div>
+  <div class="file-note">World backups include the world, config/, defaultconfigs/,
+  and server metadata. Full backups skip logs, caches, libraries, and versions.
+  If the server is running, saves are quiesced over RCON first.</div>
+</div>
