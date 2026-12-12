@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ...compose import render_compose, write_compose
-from ...config import MEMORY_RE, java_for_mc, save_instance
+from ...config import LOADER_LABELS, MEMORY_RE, java_for_mc, save_instance
 from ...errors import ConfigError, MchostError
 from ..app import WebState
 from .dashboard import _engine_message, _load, _render, _sidebar_context
@@ -52,7 +52,7 @@ async def edit_form(request: Request, slug: str) -> HTMLResponse:
         request,
         state,
         "edit_instance.html",
-        {"instance": instance, "error": ""},
+        {"instance": instance, "labels": LOADER_LABELS, "error": ""},
         slug=slug,
     )
 
@@ -120,7 +120,7 @@ async def edit_apply(request: Request, slug: str) -> HTMLResponse:
             request,
             state,
             "edit_instance.html",
-            {"instance": instance, "error": error},
+            {"instance": instance, "labels": LOADER_LABELS, "error": error},
             slug=slug,
         )
     return RedirectResponse(f"/i/{slug}", status_code=303)

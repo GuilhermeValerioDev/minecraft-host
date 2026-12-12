@@ -22,15 +22,28 @@
           <input type="text" id="f-memory" name="memory" value="{{ instance.memory }}">
           <span class="hint">Java heap, e.g. 4G or 4096M.</span>
         </div>
+        <input type="hidden" id="f-loader" name="loader" value="{{ instance.loader }}">
+        <div class="form-row">
+          <label>Loader</label>
+          <span class="value">{{ labels.get(instance.loader, instance.loader) }}</span>
+          <span class="hint">the loader cannot be changed after creation</span>
+        </div>
         <div class="form-row">
           <label for="f-mc">Minecraft</label>
-          <input type="text" id="f-mc" name="mc_version" value="{{ instance.mc_version }}" required>
-          <span class="hint">Exact version, e.g. 1.21.1 — see <code>mchost versions</code>.</span>
+          <span id="mc-slot"
+                hx-get="/new/custom/versions?loader={{ instance.loader }}&amp;include={{ instance.mc_version | urlencode }}"
+                hx-trigger="load" hx-target="this" hx-swap="outerHTML">
+            <select id="f-mc" disabled><option>loading versions…</option></select>
+          </span>
         </div>
         <div class="form-row">
           <label for="f-build">Loader build</label>
-          <input type="text" id="f-build" name="loader_version" value="{{ instance.loader_version or '' }}"
-                 placeholder="blank = latest / not pinned">
+          <span id="build-slot"
+                hx-get="/new/custom/builds?loader={{ instance.loader }}&amp;mc_version={{ instance.mc_version | urlencode }}&amp;selected={{ (instance.loader_version or '') | urlencode }}"
+                hx-trigger="load" hx-target="this" hx-swap="innerHTML">
+            <span class="dim">loading builds…</span>
+          </span>
+          <span class="hint">changing the Minecraft version re-pins the recommended build</span>
         </div>
         <div class="hint-row">
           The slug and container name do not change. Restart the server to apply

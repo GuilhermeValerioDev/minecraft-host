@@ -61,6 +61,7 @@ async def mc_versions(request: Request) -> HTMLResponse:
     loader = request.query_params.get("loader", "vanilla").lower()
     if loader not in LOADERS:
         loader = "vanilla"
+    include = request.query_params.get("include", "").strip()
     error = ""
     versions: list[str] = []
     try:
@@ -70,7 +71,12 @@ async def mc_versions(request: Request) -> HTMLResponse:
     return _render(
         request,
         "partials/mc_versions.html",
-        {"loader": loader, "versions": versions, "error": error},
+        {
+            "loader": loader,
+            "versions": versions,
+            "error": error,
+            "include": include,
+        },
     )
 
 

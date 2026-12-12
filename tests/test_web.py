@@ -359,6 +359,73 @@ def test_builds_fragment_for_vanilla_has_no_select(tmp_path):
     assert "no loader build" in response.text
 
 
+def test_builds_fragment_keeps_unknown_selected_version(tmp_path, monkeypatch):
+    """A pinned build that is no longer listed stays selected, not silently dropped."""
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+    from mchost.versions import LoaderBuild
+
+    builds = [LoaderBuild(version="0.16.0", recommended=True)]
+    monkeypatch.setattr(versions, "loader_builds", lambda loader, mc: builds)
+    response = client.get(
+        "/new/custom/builds?loader=fabric&mc_version=1.20.4&selected=0.14.0"
+    )
+    assert response.status_code == 200
+    assert 'value="0.14.0" selected' in response.text
+    assert "(current)" in response.text
+
+
+def test_builds_fragment_defaults_to_recommended_then_latest(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+    from mchost.versions import LoaderBuild
+
+    # no recommended marker: fall back to the newest build
+    builds = [
+        LoaderBuild(version="0.16.0", latest=True, stable=False),
+        LoaderBuild(version="0.15.11"),
+    ]
+    monkeypatch.setattr(versions, "loader_builds", lambda loader, mc: builds)
+    response = client.get("/new/custom/builds?loader=fabric&mc_version=1.20.4")
+    assert response.status_code == 200
+    assert 'value="0.16.0" selected' in response.text
+
+
+def test_builds_fragment_keeps_pin_when_fetch_fails(tmp_path, monkeypatch):
+    """A network failure must not silently unpin a running instance's build."""
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+    from mchost.errors import MchostError
+
+    def boom(loader, mc):
+        raise MchostError("network down")
+
+    monkeypatch.setattr(versions, "loader_builds", boom)
+    response = client.get(
+        "/new/custom/builds?loader=fabric&mc_version=1.20.4&selected=0.15.11"
+    )
+    assert response.status_code == 200
+    assert 'value="0.15.11" selected' in response.text
+    assert "(current)" in response.text
+
+
+def test_versions_fragment_includes_current_version(tmp_path, monkeypatch):
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+
+    monkeypatch.setattr(
+        versions, "supported_mc_versions", lambda loader, **kw: ["1.21.1", "1.20.4"]
+    )
+    response = client.get(
+        "/new/custom/versions?loader=fabric&include=1.19.2"
+    )
+    assert response.status_code == 200
+    assert 'value="1.19.2" selected' in response.text
+    assert "(current)" in response.text
+    # the current version is not duplicated in the list
+    assert response.text.count('value="1.19.2"') == 1
+
+
 def test_create_custom_instance(tmp_path):
     client, _fake, state = make_host(tmp_path, names=())
     response = client.post(
@@ -431,8 +498,27 @@ def test_edit_form_shows_current_values(tmp_path):
     assert response.status_code == 200
     assert 'value="Demo"' in response.text
     assert 'value="2G"' in response.text
-    assert 'value="1.20.4"' in response.text
-    assert 'value="0.15.11"' in response.text
+    # version pickers preselect the instance's current versions
+    assert "loader=fabric&amp;include=1.20.4" in response.text
+    assert "mc_version=1.20.4&amp;selected=0.15.11" in response.text
+    assert "Fabric" in response.text
+
+
+def test_edit_form_renders_when_picker_metadata_is_down(tmp_path, monkeypatch):
+    """Metadata failures surface in the async fragment, not as a broken page."""
+    client, _fake, _state = make_host(tmp_path)
+    import mchost.versions as versions
+    from mchost.errors import MchostError
+
+    def boom(loader, **kw):
+        raise MchostError("network down")
+
+    monkeypatch.setattr(versions, "supported_mc_versions", boom)
+    response = client.get("/i/demo/edit")
+    assert response.status_code == 200
+    assert 'value="Demo"' in response.text
+    # the picker slots still point at the endpoints that will show the error
+    assert "include=1.20.4" in response.text
 
 
 def test_edit_applies_changes(tmp_path):

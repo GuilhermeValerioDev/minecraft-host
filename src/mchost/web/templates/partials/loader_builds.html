@@ -1,20 +1,27 @@
-{% if error %}
+{% if error and not selected %}
 <div class="banner error">{{ error }}</div>
 {% elif loader == 'vanilla' %}
 <input type="hidden" name="loader_version" value="">
 <span class="dim">Vanilla has no loader build.</span>
-{% elif not mc %}
+{% elif not mc and not selected %}
 <span class="dim">pick a Minecraft version first</span>
-{% elif not builds %}
+{% elif not builds and not selected %}
 <span class="dim">no builds found for {{ loader }} {{ mc }}</span>
 {% else %}
+{% set versions_list = builds | map(attribute='version') | list %}
+{% set recommended = builds | selectattr('recommended') | list %}
+{# Default to the recommended build; fall back to latest, then the first. #}
+{% set chosen = selected or (recommended[0].version if recommended else (builds[0].version if builds else '')) %}
 <select id="f-build" name="loader_version">
-  <option value="">not pinned (latest at startup)</option>
+  {% if selected and selected not in versions_list %}
+  <option value="{{ selected }}" selected>{{ selected }} (current)</option>
+  {% endif %}
+  <option value="" {{ 'selected' if not chosen }}>not pinned (latest at startup)</option>
   {% for build in builds %}
-  <option value="{{ build.version }}"
-           {{ 'selected' if selected == build.version or (not selected and build.recommended) }}>
+  <option value="{{ build.version }}" {{ 'selected' if build.version == chosen }}>
     {{ build.label }}
   </option>
   {% endfor %}
 </select>
+{% if error %}<span class="hint">{{ error }}</span>{% endif %}
 {% endif %}
