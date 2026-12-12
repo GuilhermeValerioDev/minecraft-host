@@ -156,6 +156,30 @@ mchost versions paper --mc-version 1.21.11
 mchost versions fabric
 ```
 
+---
+
+## Running it as a service
+
+On the machine that hosts the servers, install the dashboard as a **systemd
+user service** so it survives logouts and reboots:
+
+```bash
+scripts/install-service.sh                 # bind 0.0.0.0:8800 (asks for a dashboard password)
+scripts/install-service.sh --host 127.0.0.1
+scripts/install-service.sh --remove        # undo
+scripts/install-service.sh --print         # preview the unit file
+```
+
+The installer enables `loginctl enable-linger`, so the user manager (and with
+it the dashboard and any container marked `restart: unless-stopped`) comes
+back on its own after a reboot — no login needed. Set the password first or
+at install time with `mchost passwd`; a network bind is refused without one.
+
+```bash
+systemctl --user status mchost
+journalctl --user -u mchost -f
+```
+
 `./mchost` is a small bootstrap that runs the project through `uv`. If you
 prefer a command on your `PATH`:
 
