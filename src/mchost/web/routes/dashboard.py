@@ -166,25 +166,27 @@ async def sidebar_fragment(request: Request) -> HTMLResponse:
 @router.get("/fragments/action/{slug}")
 async def action_fragment(request: Request, slug: str) -> HTMLResponse:
     state: WebState = request.app.state.mchost
-    return await _fragment(request, state, slug)
+    return await _fragment(request, state, slug, "partials/actionbar.html")
 
 
 @router.get("/fragments/overview/{slug}")
 async def overview_fragment(request: Request, slug: str) -> HTMLResponse:
     state: WebState = request.app.state.mchost
-    return await _fragment(request, state, slug)
+    return await _fragment(request, state, slug, "partials/overview.html")
 
 
-async def _fragment(request: Request, state: WebState, slug: str) -> HTMLResponse:
+async def _fragment(
+    request: Request, state: WebState, slug: str, template: str
+) -> HTMLResponse:
     try:
         instance = _load(state, slug)
     except ConfigError as exc:
         return _render(
-            request, "partials/detail.html", {"d": {"instance": None, "error": str(exc)}}
+            request, template, {"d": {"instance": None, "error": str(exc)}}
         )
     return _render(
         request,
-        "partials/detail.html",
+        template,
         {"d": _detail_context(state, instance)},
     )
 

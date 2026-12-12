@@ -95,6 +95,19 @@ def test_action_and_overview_fragments(tmp_path):
     assert overview.status_code == 200
     assert 'id="overview"' in overview.text
     assert "127.0.0.1:25575" in overview.text
+    # Fragments must not embed each other: a response that contains both
+    # roots gets re-polled and duplicates the page (regression guard).
+    assert 'id="overview"' not in action.text
+    assert 'id="action-bar"' not in overview.text
+
+
+def test_instance_page_has_single_action_bar(tmp_path):
+    client, _fake, _state = make_host(tmp_path)
+    for page in ("/i/demo", "/i/demo/logs", "/i/demo/console", "/i/demo/mods"):
+        text = client.get(page).text
+        assert text.count('id="action-bar"') == 1, page
+    overview = client.get("/i/demo").text
+    assert overview.count('id="overview"') == 1
 
 
 def test_engine_failure_shows_banner(tmp_path):
