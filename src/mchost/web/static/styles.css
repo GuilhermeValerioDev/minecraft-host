@@ -284,7 +284,9 @@ a { color: inherit; text-decoration: none; }
 .dim { color: var(--dim); }
 
 .log-view {
-  flex: 1;
+  /* Bound the box so live output scrolls inside it instead of stretching
+     the page; the residual height accounts for topbar, tabs, action bar. */
+  height: calc(100vh - 330px);
   min-height: 300px;
   overflow-y: auto;
   background: #101216;
